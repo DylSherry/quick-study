@@ -9,8 +9,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Study',
-        short_name: 'Study',
+        name: 'Quick Study',
+        short_name: 'Quick Study',
         description: 'Learn countries, flags, capitals and birds.',
         display: 'standalone',
         background_color: '#0f1720',
