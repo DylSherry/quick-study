@@ -21,7 +21,7 @@
   }
 </script>
 
-<div class="prompt">
+<div class="prompt card">
   {#if imageField(config.prompt)}
     <img class={config.prompt} src={asset(q.prompt)} alt={config.prompt === 'flag' ? 'Flag to identify' : 'Bird to identify'} />
     {#if photoMeta}<small class="credit">{photoMeta.credit} · {photoMeta.licence}</small>{/if}
@@ -31,7 +31,7 @@
   <p class="ask">{config.answer === 'capital' ? 'What is the capital?' : config.prompt === 'photo' ? 'Which bird is this?' : 'Which country is this?'}</p>
 </div>
 
-<div class="options">
+<div class={["options", { grid: q.options.every((o) => o.length <= 16) }]}>
   {#each q.options as opt, i}
     <button
       class={['btn', { good: picked !== null && i === q.answerIndex, bad: picked === i && i !== q.answerIndex }]}
@@ -41,12 +41,15 @@
 </div>
 
 <style>
-  .prompt { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin: var(--space-5) 0; }
-  .flag { width: min(300px, 80vw); aspect-ratio: 4 / 3; object-fit: contain; border-radius: 8px; filter: drop-shadow(0 2px 8px rgb(0 0 0 / .2)); }
+  .prompt { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); margin-top: var(--space-3); padding: var(--space-6) var(--space-5); border-radius: 20px; }
+  .flag { width: min(270px, 70vw); aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; box-shadow: var(--shadow-prompt); }
   .photo { width: 100%; max-height: 42vh; object-fit: cover; border-radius: var(--radius); }
   .credit { color: var(--muted); font-size: 11px; align-self: flex-end; }
-  .text { font-size: 30px; font-weight: 800; margin: var(--space-4) 0 0; text-align: center; }
-  .ask { font-size: 18px; font-weight: 600; margin: 0; }
-  .options { display: flex; flex-direction: column; gap: var(--space-2); margin-top: auto; }
+  .text { font: 700 30px var(--font-display); margin: 0; text-align: center; }
+  .ask { font: 700 20px var(--font-display); margin: 0; text-align: center; }
+  .photo + .credit + .ask, .photo + .ask { font-size: 18px; }
+  .options { display: flex; flex-direction: column; gap: var(--space-3); margin-top: auto; }
+  .options.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .options.grid .btn { min-height: 72px; }
   .btn:disabled { opacity: .5; }
 </style>

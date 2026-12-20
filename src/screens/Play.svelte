@@ -11,6 +11,7 @@
   import LearnGlobe from '../modes/LearnGlobe.svelte'
   import PhotoLearn from '../modes/PhotoLearn.svelte'
   import Results, { type Miss } from './Results.svelte'
+  import SegBar from '../lib/SegBar.svelte'
 
   let { topic, modeId, group }: { topic: string; modeId: string; group: string | null } = $props()
 
@@ -29,6 +30,7 @@
   let index = $state(0)
   let score = $state(0)
   let misses = $state<Miss[]>([])
+  let results = $state<boolean[]>([])
   let finished = $state(false)
   let timeLeft = $state(TIME_LIMIT)
   let timer: ReturnType<typeof setInterval> | undefined
@@ -36,7 +38,7 @@
   function start(items: Item[]) {
     const pool = group ? items.filter((i) => i.group === group) : items
     round = pickRoundItems(pool, progress.data, keyFor(topic, modeId), ROUND, Date.now(), Math.random)
-    index = 0; score = 0; misses = []; finished = false
+    index = 0; score = 0; misses = []; results = []; finished = false
     startTimer()
   }
 
@@ -52,6 +54,7 @@
     const item = round[index]
     if (!item) return
     answer(keyFor(topic, modeId)(item.id), correct)
+    results.push(correct)
     if (correct) score++
     else misses.push(missFor(item, given))
     if (index + 1 >= round.length) { finished = true; return }
@@ -94,10 +97,11 @@
       {:else if round[index]}
         <div class="topbar">
           <button class="icon-btn" aria-label="Quit round" onclick={back}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-          <div class="bar grow"><span style="width: {(index / round.length) * 100}%"></span></div>
-          <span class="muted count">{index + 1}/{round.length}</span>
+          <span class="where">{t.config.label}{group ? ` · ${group}` : ''}</span>
           {#if settings.timer}<span class={["timer", { low: timeLeft <= 5 }]}>{timeLeft}s</span>{/if}
+          <span class="count">{index + 1} / {round.length}</span>
         </div>
+        <SegBar {results} total={round.length} />
         {#key index}
           {#if t.config.mode === 'globe-find'}
             <GlobeFind item={round[index]} {pool} world={t.world} {onAnswer} />
@@ -114,8 +118,8 @@
 </section>
 
 <style>
-  .grow { flex: 1; }
-  .count { font-variant-numeric: tabular-nums; font-size: 14px; }
+  .where { flex: 1; font-weight: 600; font-size: 14px; color: var(--muted); }
+  .count { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600; color: var(--muted); }
   .timer { font-weight: 700; font-variant-numeric: tabular-nums; }
   .timer.low { color: var(--bad); }
 </style>

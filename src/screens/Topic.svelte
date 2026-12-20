@@ -46,8 +46,8 @@
   .chips { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: var(--space-1); scrollbar-width: none; }
   .chip { flex: none; min-height: 40px; padding: 0 var(--space-4); border-radius: 20px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 14px var(--font-ui); }
   .chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .mode { text-decoration: none; color: inherit; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); align-items: center; }
-  .label { font-size: 18px; font-weight: 700; }
-  .pct { font-weight: 800; color: var(--accent); }
+  .mode { text-decoration: none; color: inherit; padding: 20px; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); align-items: center; }
+  .label { font: 700 18px var(--font-display); }
+  .pct { font: 700 18px var(--font-display); color: var(--accent); }
   .wide { grid-column: 1 / -1; }
 </style>

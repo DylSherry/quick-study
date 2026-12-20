@@ -29,7 +29,7 @@
 </section>
 
 <style>
-  .score { font-size: 48px; margin: var(--space-5) 0 0; text-align: center; }
+  .score { font-size: 52px; font-weight: 700; margin: var(--space-5) 0 0; text-align: center; }
   .muted { text-align: center; color: var(--muted); margin: 0; }
   .misses { list-style: none; padding: 0; margin: var(--space-4) 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .miss { display: flex; gap: var(--space-3); align-items: center; }

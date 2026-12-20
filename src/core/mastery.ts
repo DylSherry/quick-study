@@ -59,3 +59,8 @@ export function averageMastery(ps: ItemProgress[], now: number): number {
   if (ps.length === 0) return 0
   return ps.reduce((s, p) => s + currentMastery(p, now), 0) / ps.length
 }
+
+/** Learned once (answered correctly at least once) but now below half strength: time to revise. */
+export function isFading(p: ItemProgress, now: number): boolean {
+  return p.correct > 0 && currentMastery(p, now) < 0.5
+}
