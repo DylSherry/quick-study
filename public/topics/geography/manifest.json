@@ -1,0 +1,12 @@
+{
+  "id": "geography",
+  "name": "Geography",
+  "itemsFile": "countries.json",
+  "groups": ["Africa", "Europe", "Asia", "Americas", "Oceania"],
+  "modes": [
+    { "id": "learn", "mode": "learn-globe", "label": "Learn" },
+    { "id": "find", "mode": "globe-find", "label": "Find on globe" },
+    { "id": "flags", "mode": "choice-quiz", "label": "Flags", "prompt": "flag", "answer": "name" },
+    { "id": "capitals", "mode": "choice-quiz", "label": "Capitals", "prompt": "name", "answer": "capital" }
+  ]
+}
