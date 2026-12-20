@@ -4,7 +4,7 @@
   import type { GeoFeature } from '../core/globeHit'
   import { smallPoints } from '../lib/geo'
 
-  let { item, pool, world, onAnswer }: { item: Item; pool: Item[]; world: GeoFeature[]; onAnswer: (correct: boolean, given: string) => void } = $props()
+  let { item, pool, world, onAnswer }: { item: Item; pool: Item[]; world: GeoFeature[]; onAnswer: (correct: boolean, given: string, delayMs?: number) => void } = $props()
 
   const points = $derived(smallPoints(pool))
   const nameOf = (id: string | null) => pool.find((c) => c.id === id)?.name as string | undefined
@@ -18,7 +18,7 @@
     fb = { highlight: item.id, kind: 'good', focus: correct ? null : (item.center as [number, number]), done: true }
     if (!correct) wrongTap = nameOf(id) ?? null
     navigator.vibrate?.(correct ? 15 : [30, 40, 30])
-    setTimeout(() => onAnswer(correct, nameOf(id) ?? '—'), correct ? 800 : 2000)
+    onAnswer(correct, nameOf(id) ?? '—', correct ? 800 : 2000)
   }
 </script>
 

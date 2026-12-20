@@ -3,7 +3,7 @@
   import type { ModeConfig } from '../core/topics'
   import { asset } from '../lib/asset'
 
-  let { item, pool, config, onAnswer }: { item: Item; pool: Item[]; config: ModeConfig; onAnswer: (correct: boolean, given: string) => void } = $props()
+  let { item, pool, config, onAnswer }: { item: Item; pool: Item[]; config: ModeConfig; onAnswer: (correct: boolean, given: string, delayMs?: number) => void } = $props()
 
   const imageField = (f?: string) => f === 'flag' || f === 'photo'
   const q = $derived(makeChoiceQuestion(item, pool, config.prompt!, config.answer!, Math.random))
@@ -17,7 +17,7 @@
     picked = i
     const correct = i === q.answerIndex
     navigator.vibrate?.(correct ? 15 : [30, 40, 30])
-    setTimeout(() => onAnswer(correct, q.options[i]), correct ? 700 : 1500)
+    onAnswer(correct, q.options[i], correct ? 700 : 1500)
   }
 </script>
 

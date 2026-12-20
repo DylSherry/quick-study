@@ -38,7 +38,7 @@
   function start(items: Item[]) {
     const pool = group ? items.filter((i) => i.group === group) : items
     round = pickRoundItems(pool, progress.data, keyFor(topic, modeId), ROUND, Date.now(), Math.random)
-    index = 0; score = 0; misses = []; results = []; finished = false
+    index = 0; score = 0; misses = []; results = []; finished = false; answered = false
     startTimer()
   }
 
@@ -46,10 +46,15 @@
     clearInterval(timer)
     if (!settings.timer) return
     timeLeft = TIME_LIMIT
-    timer = setInterval(() => { if (--timeLeft <= 0) onAnswer(false, 'Out of time') }, 1000)
+    timer = setInterval(() => { if (--timeLeft <= 0) onAnswer(false, 'Out of time', 1200) }, 1000)
   }
 
-  function onAnswer(correct: boolean, given: string) {
+  // Modes report the answer as soon as it's given; Play records it once, stops the timer,
+  // then advances after the mode's feedback delay.
+  let answered = false
+  function onAnswer(correct: boolean, given: string, delayMs = 0) {
+    if (answered) return
+    answered = true
     clearInterval(timer)
     const item = round[index]
     if (!item) return
@@ -57,19 +62,23 @@
     results.push(correct)
     if (correct) score++
     else misses.push(missFor(item, given))
+    setTimeout(next, delayMs)
+  }
+
+  function next() {
     if (index + 1 >= round.length) { finished = true; return }
     index++
+    answered = false
     startTimer()
   }
 
+  let config: { prompt?: string; answer?: string; mode: string } | null = null
   function missFor(item: Item, given: string): Miss {
     const c = config!
     if (c.mode === 'globe-find') return { label: '', image: null, correct: String(item.name), given }
     const img = c.prompt === 'flag' || c.prompt === 'photo' ? asset(String(item[c.prompt])) : null
     return { label: img ? '' : String(item[c.prompt!]), image: img, correct: String(item[c.answer!]), given }
   }
-
-  let config: { prompt?: string; answer?: string; mode: string } | null = null
   $effect(() => {
     loaded.then((t) => {
       config = t.config
