@@ -79,11 +79,11 @@ async function getJson(url: string) {
 }
 
 mkdirSync('public/topics/birds/photos', { recursive: true })
-const out = []
+const out: unknown[] = []
 for (const sp of SPECIES) {
   const id = slug(sp.name)
   const obs = await getJson(`${API}/observations?taxon_name=${encodeURIComponent(sp.scientific)}&quality_grade=research&photo_license=cc0,cc-by&place_id=${PLACE_SOUTH_AFRICA}&order_by=votes&per_page=20`)
-  const photos = []
+  const photos: { file: string; credit: string; licence: string; url: string }[] = []
   for (const o of obs.results) {
     for (const p of o.photos ?? []) {
       if (photos.length >= PHOTOS_PER_SPECIES) break
