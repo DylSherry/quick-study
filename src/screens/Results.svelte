@@ -25,7 +25,7 @@
 </div>
 
 <div class="list">
-  {#if won.length}{@render group(`${won.length} new ${one(won.length)}`, won, `${world ? `Your world: ${world}. ` : ''}Right again tomorrow makes ${won.length === 1 ? 'it' : 'them'} silver.`, 1)}{/if}
+  {#if won.length}{@render group(`${won.length} new ${one(won.length)}`, won, `${world ? `Your ${unit === 'states' ? 'states' : 'world'}: ${world}. ` : ''}Right again tomorrow makes ${won.length === 1 ? 'it' : 'them'} silver.`, 1)}{/if}
   {#if best}<div class="card"><h2>New best run: {best} in a row</h2></div>{/if}
   {#each [3, 2] as const as l (l)}{@const up = rose.filter((r) => r.level === l)}{#if up.length}{@render group(l === 3 ? 'Now gold' : 'Now silver', up, '', l)}{/if}{/each}
   {#if back}<div class="card"><h2>{count(back)} refreshed</h2></div>{/if}

@@ -1,0 +1,18 @@
+{
+  "id": "us",
+  "name": "US states",
+  "itemsFile": "states.json",
+  "groups": [
+    "Northeast",
+    "Midwest",
+    "South",
+    "West"
+  ],
+  "modes": [
+    {
+      "id": "find",
+      "mode": "globe-find",
+      "label": "US states"
+    }
+  ]
+}

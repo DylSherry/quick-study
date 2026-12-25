@@ -1,17 +1,18 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { stage, globe, dress, places, indexOf, QUIZ_IDS, WORLD_MODES } from '../lib/stage.svelte'
+  import { stage, globe, dress, atlas, viewGroup } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
-  import { placeState } from '../core/knowledge'
-  import { HUES, VIEWS, hue } from '../globe/palette'
+  import { isYours, placeState } from '../core/knowledge'
+  import { VIEWS, hue } from '../globe/palette'
   import { fanfare } from '../lib/sfx'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
 
   let { win, preview = false, onNext }: { win: string; preview?: boolean; onNext: () => void } = $props()
+  const { places, indexOf, hues: HUES, topic, modes, unit, ids: all } = atlas()
   const world = $derived(win === 'World'), group = $derived(HUES[win] ? win : null)
-  const ids = $derived(places.filter((p) => p.id && (group ? p.group === group : world || preview || ['known', 'fading'].includes(placeState(progress.data, 'geography', WORLD_MODES, p.id, Date.now())))).map((p) => p.id!))
-  const title = $derived(group ? `${group} complete` : world ? 'The whole world' : `${win} countries`)
-  const sub = $derived(group ? `You know all ${ids.length} countries` : world ? `All ${QUIZ_IDS.length} of them. Remarkable.` : `${QUIZ_IDS.length - Number(win)} to go`)
+  const ids = $derived(places.filter((p) => p.id && (group ? p.group === group : world || preview || isYours(placeState(progress.data, topic, modes, p.id, Date.now())))).map((p) => p.id!))
+  const title = $derived(group ? `${group} complete` : world ? topic === 'us' ? 'All 50 states' : 'The whole world' : `${win} ${unit}`)
+  const sub = $derived(group ? `You know all ${ids.length} ${unit}` : world ? (topic === 'us' ? 'Every single one. Remarkable.' : `All ${all.length} of them. Remarkable.`) : `${all.length - Number(win)} to go`)
   const tints = $derived(group ? [hue(group), hue(group), 'var(--text)', 'var(--accent)'] : Object.values(HUES).map((c) => `rgb(${c.join(' ')})`))
   // Paper bits, each with its own path so they never look like a pattern.
   const bits = Array.from({ length: 44 }, (_, i) => ({ x: Math.random() * 100, d: Math.random() * 0.9, t: 2 + Math.random() * 1.4, w: 6 + Math.random() * 6, r: 200 + Math.random() * 700, s: (Math.random() - 0.5) * 90, i }))
@@ -22,7 +23,7 @@
     untrack(() => {
       g.select(-1); g.onTap = () => {}
       dress(group ? 'world' : 'plain', ids)
-      if (group) g.look(...VIEWS[group]); else g.twirl()
+      if (group) g.look(...VIEWS[group]); else if (topic === 'us') viewGroup(null); else g.twirl()
       const step = Math.min(110, 2200 / ids.length)
       ids.forEach((id, k) => timers.push(setTimeout(() => g.paint(indexOf.get(id)!, HUES[places[indexOf.get(id)!].group!], true), 650 + k * step)))
     })

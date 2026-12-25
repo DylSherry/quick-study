@@ -1,7 +1,7 @@
 // WebGL2 globe. The mesh lives on the graphics chip; spinning only changes one small matrix.
 import { decode, buildMesh, placeAt, toSphere, type Mesh } from './mesh'
 
-export type Place = { id: string | null; name: string; capital?: string; group?: string; flag?: string; center?: [number, number]; dot?: boolean; wide?: number }
+export type Place = { id: string | null; name: string; capital?: string; group?: string; flag?: string; center?: [number, number]; dot?: boolean; wide?: number; water?: boolean }
 export type Lean = 'up' | 'pole' | 'down'
 export type RGB = [number, number, number]
 export type Theme = { page: RGB; surface: RGB; ocean: RGB; border: RGB; tick: RGB; accent: RGB; shadow: number }
@@ -115,7 +115,23 @@ export class Globe {
   }
 
   load(data: Int16Array) {
-    this.mesh = buildMesh(decode(data))
+    this.build(buildMesh(decode(data)))
+    this.setup()
+    this.listen()
+    this.wake()
+  }
+
+  /** Show a different map on the same globe. */
+  swap(places: Place[], mesh: Mesh) {
+    this.places = places
+    this.state = new Uint8Array(places.length * 2 * 4).fill(255)
+    this.active = this.lifted = this.falling = -1; this.lift = this.fall = 0
+    this.build(mesh)
+    this.geometry()
+  }
+
+  private build(mesh: Mesh) {
+    this.mesh = mesh
     const { index, ids, pos } = this.mesh
     this.ranges = this.places.map(() => [0, 0])
     const ext = this.places.map(() => [9, -9, 9, -9, 9, -9])
@@ -134,9 +150,6 @@ export class Globe {
       const e = ext[place], size = this.ranges[place][1] ? Math.hypot(e[1] - e[0], e[3] - e[2], e[5] - e[4]) : 0
       return [{ place, at: toSphere(...p.center!), size }]
     })
-    this.setup()
-    this.listen()
-    this.wake()
   }
 
   private setup() {
@@ -158,8 +171,19 @@ export class Globe {
       const cache = new Map<string, WebGLUniformLocation | null>()
       this.pr[k] = { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)! } }
     }
+    this.held = []
+    this.geometry()
+  }
+
+  private held: WebGLBuffer[] = []
+  private geometry() {
+    const gl = this.gl
+    // Free the previous map first.
+    if (this.held.length) { this.held.forEach((b) => gl.deleteBuffer(b)); Object.values(this.vao).forEach((v) => gl.deleteVertexArray(v)); gl.deleteTexture(this.tex) }
+    this.held = []
+    const make = () => { const b = gl.createBuffer()!; this.held.push(b); return b }
     const attr = (k: keyof typeof SRC, name: string, data: Float32Array, size: number, div = 0, stride = 0, off = 0, buf?: WebGLBuffer) => {
-      const b = buf ?? gl.createBuffer()!
+      const b = buf ?? make()
       gl.bindBuffer(gl.ARRAY_BUFFER, b)
       if (!buf) gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
       const l = gl.getAttribLocation(this.pr[k].p, name)
@@ -170,7 +194,7 @@ export class Globe {
     const quad = Float32Array.of(-1, -1, 1, -1, -1, 1, 1, 1)
     vao('quad'); attr('quad', 'a', quad, 2)
     vao('land'); attr('land', 'a', this.mesh.pos, 3); attr('land', 'aId', this.mesh.ids, 1)
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.mesh.index, gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, make()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.mesh.index, gl.STATIC_DRAW)
     vao('line'); attr('line', 'q', quad, 2)
     const sb = attr('line', 'a', this.mesh.segs, 3, 1, 24, 0); attr('line', 'b', this.mesh.segs, 3, 1, 24, 12, sb)
     vao('dot'); attr('dot', 'q', quad, 2)
@@ -220,6 +244,9 @@ export class Globe {
     this.tap = toSphere(...this.places[place].center!)
     this.turnTo(...this.places[place].center!, zoom ?? this.zoom)
   }
+
+  /** Be there already, without flying. */
+  jump(lon: number, lat: number, zoom: number) { this.fly = null; this.vel = [0, 0]; this.wheelTo = 0; this.set([lon, lat, zoom, 0]); this.wake() }
 
   look(lon: number, lat: number, zoom: number) { this.turnTo(lon, lat, zoom) }
 
@@ -400,14 +427,17 @@ export class Globe {
     const R = this.frame.r * this.zoom, m = this.rot()
     // Tiny countries get a bigger target: generous over sea, tighter over a neighbour's land.
     let best = hit >= 0 ? 8 : 24, place = hit
+    const off = ([a, b, c]: [number, number, number]) => Math.hypot((m[0] * a + m[3] * b + m[6] * c) * R + this.frame.x - x, this.frame.y - (m[1] * a + m[4] * b + m[7] * c) * R - y)
+    // A tap in the middle of a small neighbour means the neighbour, not the dot beside it.
+    if (hit >= 0 && this.places[hit].center) best = Math.min(best, off(toSphere(...this.places[hit].center!)))
     for (const d of this.dots) {
       if (d.size * R > 14) continue
       const [a, b, c] = d.at
       if (m[2] * a + m[5] * b + m[8] * c < 0.05) continue
-      const dist = Math.hypot((m[0] * a + m[3] * b + m[6] * c) * R + this.frame.x - x, this.frame.y - (m[1] * a + m[4] * b + m[7] * c) * R - y)
+      const dist = off(d.at)
       if (dist < best) { best = dist; place = d.place }
     }
-    return place
+    return this.places[place]?.water ? -1 : place
   }
 
   // ---- touch ----

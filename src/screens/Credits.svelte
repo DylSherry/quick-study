@@ -7,6 +7,7 @@
   <div class="bar-top"><a class="round" href="#/settings" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a><h1>Credits</h1></div>
   <div class="card">
     <p>Map: Natural Earth (public domain), via world-atlas</p>
+    <p>US states: US Census Bureau (public domain), via us-atlas</p>
     <p>Flags: flag-icons by Lipis (MIT)</p>
     <p>Country codes: i18n-iso-countries (MIT)</p>
     <p>Font: Inter (SIL Open Font License)</p>

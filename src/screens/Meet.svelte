@@ -1,10 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { stage, globe, dress, closeUp, places, indexOf } from '../lib/stage.svelte'
-  import { HUES, hue } from '../globe/palette'
+  import { stage, globe, dress, closeUp, atlas } from '../lib/stage.svelte'
+  import { hue } from '../globe/palette'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Flag from '../lib/Flag.svelte'
   let { id, focus, onNext }: { id: string; focus: 'flag' | 'capital' | 'place'; onNext: () => void } = $props()
+  const { places, indexOf, hues: HUES } = atlas()
   const p = $derived(places[indexOf.get(id)!])
 
   $effect(() => {
@@ -20,10 +21,10 @@
 <GlobeSlot />
 {#key id}
   <div class="card meet">
-    <Flag src={p.flag!} class={focus === 'flag' ? 'f' : 'f small'} />
+    {#if p.flag}<Flag src={p.flag} class={focus === 'flag' ? 'f' : 'f small'} />{/if}
     <div class="t">
       <h1>{p.name}</h1>
-      <p class={{ strong: focus === 'capital' }}><span class="muted">Capital</span> {p.capital}</p>
+      {#if p.capital}<p class={{ strong: focus === 'capital' }}><span class="muted">Capital</span> {p.capital}</p>{/if}
       <p><i style="background:{hue(p.group!)}"></i>{p.group}</p>
     </div>
   </div>

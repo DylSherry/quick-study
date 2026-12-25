@@ -5,12 +5,12 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { getTopic, quizModes, type LoadedTopic } from '../lib/topicStore'
-  import { stage, globe, dress, gained, places, indexOf, nextRegion, viewGroup, QUIZ_IDS, WORLD_MODES } from '../lib/stage.svelte'
+  import { stage, globe, dress, gained, nextRegion, viewGroup, closeUp, isAtlas, ATLASES } from '../lib/stage.svelte'
   import { progress, answer, finishToday } from '../lib/progress.svelte'
   import { settings } from '../lib/settings.svelte'
   import { asset } from '../lib/asset'
   import { go } from '../lib/router.svelte'
-  import { HUES } from '../globe/palette'
+  import { quizFlag } from '../core/quizFlags'
   import { itemState, placeState, placeLevel, tally, LEVEL_NAMES, type Level } from '../core/knowledge'
   import { buildRound, todayRound, requeue, weave, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
@@ -29,6 +29,9 @@
 
   let { topic, mode, group }: { topic: string; mode: string; group: string | null } = $props()
   const LEN = 10
+  // svelte-ignore state_referenced_locally
+  const map = isAtlas(topic) ? ATLASES[topic] : null
+  const places = map?.places ?? [], HUES = map?.hues ?? {}
 
   let t = $state.raw<LoadedTopic | null>(null)
   let problem = $state('')
@@ -63,8 +66,8 @@
   const meeting = $derived(!!ask?.meet && !over)
   const finding = $derived(cfg?.mode === 'globe-find' && !over && !meeting)
   const typing = $derived(cfg?.mode === 'type-answer' && !over && !meeting)
-  const home = $derived(topic === 'birds' ? '#/birds' : '#/')
-  const unit = $derived(topic === 'birds' ? 'birds' : 'countries')
+  const home = $derived(topic === 'birds' ? '#/birds' : topic === 'us' ? '#/states' : '#/')
+  const unit = $derived(map?.unit ?? 'birds')
   const pic = (i: Ask['item']) => (i.flag ? String(i.flag) : i.photo ? String(i.photo) : null)
   const label = $derived(cfg?.label === 'Photo ID' ? 'Birds' : (cfg?.label ?? ''))
   const modeIds = (x: LoadedTopic) => quizModes(x.manifest).map((m) => m.id)
@@ -78,11 +81,11 @@
     const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
     asks = today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
     // Nobody can recall what they've never seen, so new ones get a card first.
-    if (settings.intro && topic === 'geography') asks = weave(asks, unseen, Math.random)
+    if (settings.intro && map) asks = weave(asks, unseen, Math.random)
     at = 0; results = []; misses = []; won = []; rose = []; wins = []; bestBefore = run.best; back = 0; over = false
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
-    for (const a of asks) { const p = pic(a.item); if (p) new Image().src = asset(p) }
+    for (const a of asks) { const p = pic(a.item); if (p) { new Image().src = asset(p); new Image().src = asset(quizFlag(a.item.id, p)) } }
     ready()
   }
 
@@ -132,9 +135,9 @@
     if (ok) {
       const w = { id: item.id, name, image: pic(item) }, level = placeLevel(progress.data, topic, ms, item.id, now)
       if (was && level > was) { rose.push({ ...w, level }); text = LEVEL_NAMES[level] }
-      else if (!seen) { won.push(w); text = topic === 'birds' ? 'New bird' : 'New country' }
+      else if (!seen) { won.push(w); text = topic === 'birds' ? 'New bird' : topic === 'us' ? 'New state' : 'New country' }
       else if (before !== after && ['fading', 'lost'].includes(before)) back++
-      if (topic === 'geography' && after !== before && !gained.includes(item.id)) gained.push(item.id)
+      if (map && after !== before && !gained.includes(item.id)) gained.push(item.id)
     } else {
       const wrong = t.items.find((x) => x.id !== item.id && String(cfg?.answer === 'capital' ? x.capital : x.name) === given)
       if (cfg?.prompt === 'flag' && wrong) { other = { name: given, flag: String(wrong.flag) }; mixed(item.id, wrong.id) }
@@ -145,10 +148,10 @@
     toldAt = Date.now()
     navigator.vibrate?.(ok ? 10 + Math.min(run.now, 12) * 2 : [25, 40, 25])
     if (finding && globe) {
-      const i = indexOf.get(item.id)!
+      const i = map!.indexOf.get(item.id)!
       globe.paint(i, HUES[places[i].group!], !ok)
       globe.select(i)
-      if (!ok) globe.flyTo(i, places[i].dot ? 4 : Math.max(1.6, Math.min(globe.zoom, 3)))
+      if (!ok) globe.flyTo(i, topic === 'us' ? Math.max(2.6, Math.min(globe.zoom, closeUp(places[i]))) : places[i].dot ? 4 : Math.max(1.6, Math.min(globe.zoom, 3)))
     }
     wait = setTimeout(next, ok ? 900 : other ? 3600 : finding ? 2900 : 2300)
   }
@@ -156,7 +159,7 @@
   function next() {
     clearTimeout(wait)
     if (!told && !ask?.meet) return
-    if (at + 1 >= asks.length) { over = true; if (topic === 'geography') { if (today) finishToday(); wins = newWins() }; return }
+    if (at + 1 >= asks.length) { over = true; if (isAtlas(topic)) { if (today) finishToday(); wins = newWins(topic) }; return }
     at++
     ready()
   }
@@ -203,6 +206,7 @@
       g.select(-1); dress('plain')
       // Coming from cards, step back so the globe doesn't give the answer away.
       if (at === 0 || asks[at - 1]?.meet) viewGroup(group)
+      else if (topic === 'us') { if (g.zoom > 3.6 && !group) viewGroup(null) }
       else if (g.zoom > 2.5) g.zoomTo(1.4)
     })
     g.onTap = (i) => { if (told) skip(); else if (i >= 0 && places[i].id) settle(places[i].id === asks[at].item.id, places[i].name) }
@@ -218,7 +222,7 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what"><b>{today ? "Today's 10" : mode === 'mix' ? 'Mix' : label}</b>{#if meeting}<span class="again">New to you</span>{:else if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : 'Whole world')}</span>{/if}</div>
+    <div class="what"><b>{today ? "Today's 10" : mode === 'mix' ? 'Mix' : label}</b>{#if meeting}<span class="again">New to you</span>{:else if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : 'Whole world')}</span>{/if}</div>
     {#if run.now >= 3 && !over && !meeting}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
     <span class="muted of"><b>{Math.min(total, slotOf(ask?.first ?? at) + (meeting ? 2 : 1))}</b> / {total}</span>
@@ -243,7 +247,7 @@
       {#key wins[0]}<div class="party"><Celebrate win={wins[0]} onNext={() => (wins = wins.slice(1))} /></div>{/key}
     {:else if over}
       {@render head()}
-      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={topic === 'geography' ? tally(progress.data, 'geography', WORLD_MODES, QUIZ_IDS, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
+      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
     {:else if meeting}
       <div class="card tight">{@render head()}</div>
       <Meet id={ask.item.id} focus={cfg?.answer === 'capital' ? 'capital' : cfg?.mode === 'globe-find' ? 'place' : 'flag'} onNext={next} />
@@ -261,7 +265,7 @@
               <figure class="yes"><Flag src={String(ask.item.flag)} class="half" /><figcaption>{ask.item.name}</figcaption></figure>
               <figure><Flag src={other.flag} class="half" /><figcaption>{other.name}</figcaption></figure>
             </div>
-          {:else if cfg?.prompt === 'flag'}<Flag src={String(ask.item.flag)} alt="The flag to identify" class="hero" />
+          {:else if cfg?.prompt === 'flag'}<Flag src={told ? String(ask.item.flag) : quizFlag(ask.item.id, String(ask.item.flag))} alt="The flag to identify" class="hero" />
           {:else if q && cfg?.prompt === 'photo'}<img class="photo" src={asset(q.prompt)} alt="The bird to identify" />
             {@const c = (ask.item.photos as any[])?.[0]}{#if c}<small class="muted">{c.credit} · {c.licence}</small>{/if}
           {:else if q}<Flag src={String(ask.item.flag)} class="mid" /><p class="name">{q.prompt}</p>{/if}

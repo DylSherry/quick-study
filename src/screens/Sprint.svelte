@@ -9,6 +9,7 @@
   import { makeChoiceQuestion, type ChoiceQuestion, type Item } from '../core/questions'
   import { lookalikes, tooAlike } from '../core/lookalikes'
   import { ding, thud, fanfare } from '../lib/sfx'
+  import { quizFlag } from '../core/quizFlags'
   import { asset } from '../lib/asset'
   import { go } from '../lib/router.svelte'
   import Flag from '../lib/Flag.svelte'
@@ -44,7 +45,7 @@
   function start() {
     deal = dealer(pool, Math.random)
     ahead = [deal(), deal(), deal()]
-    for (const a of ahead) new Image().src = asset(String(a.flag))
+    for (const a of ahead) new Image().src = asset(quizFlag(a.id, String(a.flag)))
     score = 0; missed = []; record = false; left = MS; phase = 'on'
     end = performance.now() + MS
     playedToday()
@@ -55,7 +56,7 @@
   function ask() {
     if (phase !== 'on') return
     item = ahead.shift()!
-    const more = deal(); ahead.push(more); new Image().src = asset(String(more.flag))
+    const more = deal(); ahead.push(more); new Image().src = asset(quizFlag(more.id, String(more.flag)))
     const near = kind === 'flags' && Math.random() < 0.4 ? [...lookalikes(item.id)].sort(() => Math.random() - 0.5).slice(0, 1) : []
     q = makeChoiceQuestion(item, items, kind === 'flags' ? 'flag' : 'name', kind === 'flags' ? 'name' : 'capital', Math.random, near, (id) => tooAlike(item!.id, id))
     picked = -1; turn++
@@ -105,7 +106,7 @@
     <div class="time"><i style="transform:scaleX({left / MS})" class={{ low: left < 10_000 }}></i></div>
     <div class="card ask">
       {#key turn}
-        {#if kind === 'flags'}<Flag src={String(item.flag)} alt="The flag to identify" class="hero" />
+        {#if kind === 'flags'}<Flag src={picked >= 0 ? String(item.flag) : quizFlag(item.id, String(item.flag))} alt="The flag to identify" class="hero" />
         {:else}<Flag src={String(item.flag)} class="mid" /><p class="name">{item.name}</p>{/if}
       {/key}
     </div>

@@ -1,6 +1,6 @@
 // Hash routes: #/ #/play #/explore?c=ke #/progress #/birds #/round/geography/flags?group=Africa #/learn/birds #/settings #/credits
 export type Route =
-  | { name: 'home' | 'play' | 'progress' | 'birds' | 'settings' | 'credits' }
+  | { name: 'home' | 'play' | 'progress' | 'birds' | 'states' | 'settings' | 'credits' }
   | { name: 'explore'; country: string | null }
   | { name: 'learn'; topic: string }
   | { name: 'party'; win: string }
@@ -15,7 +15,7 @@ export function parseHash(hash: string): Route {
   if (a === 'sprint') return { name: 'sprint', group: q.get('group') }
   if (a === 'party' && b) return { name: 'party', win: decodeURIComponent(b) }
   if (a === 'explore') return { name: 'explore', country: q.get('c') }
-  if (a === 'play' || a === 'progress' || a === 'birds' || a === 'settings' || a === 'credits') return { name: a }
+  if (a === 'play' || a === 'progress' || a === 'birds' || a === 'states' || a === 'settings' || a === 'credits') return { name: a }
   return { name: 'home' }
 }
 

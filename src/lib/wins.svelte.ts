@@ -1,21 +1,25 @@
 import { isYours, placeState, placeLevel, type Level } from '../core/knowledge'
-import { winsOf, worthShowing } from '../core/wins'
-import { places, QUIZ_IDS, WORLD_MODES } from './stage.svelte'
+import { winsOf, worthShowing, COUNTS, STATE_COUNTS } from '../core/wins'
+import { ATLASES, QUIZ_IDS, WORLD_MODES, type AtlasId } from './stage.svelte'
 import { progress } from './progress.svelte'
 
-const KEY = 'study.wins.v1', RUN_KEY = 'study.run.v1'
-const quiz = places.filter((p) => p.id).map((p) => ({ id: p.id!, group: p.group! }))
-const now = () => winsOf(quiz, new Set(QUIZ_IDS.filter((id) => isYours(placeState(progress.data, 'geography', WORLD_MODES, id, Date.now())))))
-const read = (): string[] | null => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return Array.isArray(v) ? v : null } catch { return null } }
-const write = (v: string[]) => { try { localStorage.setItem(KEY, JSON.stringify(v)) } catch { /* storage full */ } }
+const RUN_KEY = 'study.run.v1'
+const KEYS: Record<AtlasId, string> = { geography: 'study.wins.v1', us: 'study.wins.us.v1' }
+const now = (id: AtlasId) => {
+  const a = ATLASES[id], quiz = a.places.filter((p) => p.id).map((p) => ({ id: p.id!, group: p.group! }))
+  return winsOf(quiz, new Set(a.ids.filter((x) => isYours(placeState(progress.data, a.topic, a.modes, x, Date.now())))), id === 'us' ? STATE_COUNTS : COUNTS)
+}
+const read = (k: string): string[] | null => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return Array.isArray(v) ? v : null } catch { return null } }
+const write = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* storage full */ } }
 
 // Whatever you had before celebrations existed doesn't set them off now.
-let had = read() ?? (() => { const v = now(); write(v); return v })()
+const start = (id: AtlasId) => read(KEYS[id]) ?? (() => { const v = now(id); write(KEYS[id], v); return v })()
+const had: Record<AtlasId, string[]> = { geography: start('geography'), us: start('us') }
 
 /** Anything newly reached. Each one is celebrated once, ever. */
-export function newWins(): string[] {
-  const fresh = now().filter((w) => !had.includes(w))
-  if (fresh.length) { had = [...had, ...fresh]; write(had) }
+export function newWins(id: AtlasId): string[] {
+  const fresh = now(id).filter((w) => !had[id].includes(w))
+  if (fresh.length) { had[id] = [...had[id], ...fresh]; write(KEYS[id], had[id]) }
   return worthShowing(fresh)
 }
 
