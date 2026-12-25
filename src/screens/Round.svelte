@@ -11,7 +11,7 @@
   import { asset } from '../lib/asset'
   import { go } from '../lib/router.svelte'
   import { HUES } from '../globe/palette'
-  import { placeState, tally } from '../core/knowledge'
+  import { placeState } from '../core/knowledge'
   import { buildRound, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
   import SegBar from '../lib/SegBar.svelte'
@@ -28,7 +28,8 @@
   let at = $state(0)
   let q = $state.raw<ChoiceQuestion | null>(null)
   let picked = $state(-1)
-  let told = $state<{ ok: boolean; text: string; count: string } | null>(null)
+  let told = $state<{ ok: boolean; text: string } | null>(null)
+  let toldAt = 0
   let results = $state<boolean[]>([])
   let misses = $state<Miss[]>([])
   let won = $state<Won[]>([])
@@ -77,19 +78,19 @@
     const seen = ms.some((m) => progress.data[`${topic}/${m}/${item.id}`]?.correct)
     answer(`${topic}/${modeId}/${item.id}`, ok)
     results.push(ok)
-    const have = tally(progress.data, topic, ms, t.items.map((i) => i.id), now).have
-    let text = 'Correct'
+    // Only say something when the buttons or globe don't already show it.
+    let text = ''
     if (ok) {
       const isNew = before === 'new' || before === 'lost'
-      if (isNew) { won.push({ id: item.id, name, image: pic(item) }); text = seen ? `${name} is back` : topic === 'birds' ? `${name}, learned` : `${name} joins your world` }
-      else if (before === 'fading') { back++; text = `${name} is fresh again` }
+      if (isNew) { won.push({ id: item.id, name, image: pic(item) }); if (!seen) text = topic === 'birds' ? 'New bird' : 'New country' }
+      else if (before === 'fading') back++
       if (topic === 'geography' && before !== 'known') gained.push(item.id)
     } else {
-      const right = cfg?.answer === 'capital' ? String(item.capital) : name
-      text = finding && given !== 'Out of time' ? `That was ${given}` : `It's ${right}`
+      text = given === 'Out of time' ? given : finding ? `That was ${given}` : ''
       misses.push({ title: cfg?.answer === 'capital' ? `${name}: ${item.capital}` : name, image: pic(item), given: given === 'Out of time' ? given : `You said ${given}` })
     }
-    told = { ok, text, count: `${have} / ${t.items.length}` }
+    told = { ok, text }
+    toldAt = Date.now()
     navigator.vibrate?.(ok ? 12 : [25, 40, 25])
     if (finding && globe) {
       const i = indexOf.get(item.id)!
@@ -97,7 +98,7 @@
       globe.select(i)
       if (!ok) globe.flyTo(i, places[i].dot ? 4 : Math.max(1.6, Math.min(globe.zoom, 3)))
     }
-    wait = setTimeout(next, ok ? 1100 : finding ? 2900 : 2300)
+    wait = setTimeout(next, ok ? 900 : finding ? 2900 : 2300)
   }
 
   function next() {
@@ -107,6 +108,9 @@
     at++
     ready()
   }
+
+  /** Tap anywhere to move on, but not with the same tap that answered. */
+  const skip = () => { if (told && Date.now() - toldAt > 250) next() }
 
   function choose(i: number) {
     if (told || !q) return
@@ -125,7 +129,7 @@
       if (at === 0) viewGroup(group)
       else if (g.zoom > 2.5) g.zoomTo(1.4)
     })
-    g.onTap = (i) => { if (i >= 0 && places[i].id) settle(places[i].id === asks[at].item.id, places[i].name) }
+    g.onTap = (i) => { if (told) skip(); else if (i >= 0 && places[i].id) settle(places[i].id === asks[at].item.id, places[i].name) }
     return () => { g.onTap = () => {} }
   })
 
@@ -146,13 +150,12 @@
 {/snippet}
 
 {#snippet verdict()}
-  <button class={['verdict', told ? (told.ok ? 'ok' : 'no') : 'idle']} disabled={!told} onclick={next} aria-live="polite">
-    {#if told}
-      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={told.ok ? 'M5 12.500l4.500 4.500L19 7.500' : 'M7 7l10 10M17 7L7 17'} /></svg>
-      <b>{told.text}</b><span>{told.ok ? told.count : 'Next'}</span>
-    {/if}
-  </button>
+  <p class="verdict" aria-live="polite">
+    {#if told?.text}<span class={{ ok: told.ok }}>{#if told.ok}<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg>{/if}{told.text}</span>{/if}
+  </p>
 {/snippet}
+
+<svelte:window onclick={(e) => { if (!finding && !over && !(e.target as Element).closest('.round')) skip() }} />
 
 <section class={['screen', { over: finding }]}>
   {#if problem}
@@ -205,14 +208,10 @@
   small { margin-top: -16px; font-size: 12px; }
   .name { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; margin: -6px 0 -10px; }
   @keyframes in { from { transform: scale(.94); } }
-  .verdict { height: 52px; flex: none; border-radius: 22px; padding: 0 16px; display: flex; align-items: center; gap: 11px; text-align: left; font-size: 16px; font-weight: 600; }
-  .verdict b { flex: 1; font-size: 17px; line-height: 1.15; }
-  .verdict span { white-space: nowrap; }
-  .verdict .ic { stroke-width: 3; }
-  .idle { visibility: hidden; }
-  .ok { background: var(--good); color: var(--on-good); animation: pop .3s cubic-bezier(.2, 1.4, .4, 1); }
-  .no { background: var(--bad-soft); color: var(--bad-text); }
-  @keyframes pop { from { transform: scale(.94); } }
+  .verdict { height: 28px; flex: none; display: grid; place-items: center; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .verdict span { display: flex; align-items: center; gap: 6px; animation: in .2s; }
+  .over .verdict span { background: var(--surface); border-radius: 99px; padding: 5px 13px; box-shadow: var(--shadow); }
+  .verdict .ic { width: 17px; height: 17px; stroke-width: 3; color: var(--good); }
   .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: none; }
   .opts button { min-height: 76px; border-radius: var(--r-btn); background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 18px; line-height: 1.2; padding: 8px 12px; overflow-wrap: break-word; border: 2px solid transparent; }
   .opts .small { font-size: 16px; }

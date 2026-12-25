@@ -32,7 +32,7 @@
       // Fly to what you just won and colour it in, one country at a time.
       g.flyTo(indexOf.get(won[0])!, 1)
       won.forEach((id, k) => timers.push(setTimeout(() => g.paint(indexOf.get(id)!, worldColour(id), true), 700 + k * 260)))
-    } else g.zoomTo(1)
+    } else g.level(1)
     return () => { g.onTap = () => {}; timers.forEach(clearTimeout); timers = [] }
   })
   onMount(() => () => timers.forEach(clearTimeout))

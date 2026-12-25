@@ -2,6 +2,7 @@
 import { decode, buildMesh, placeAt, toSphere, type Mesh } from './mesh'
 
 export type Place = { id: string | null; name: string; capital?: string; group?: string; flag?: string; center?: [number, number]; dot?: boolean }
+export type Lean = 'up' | 'pole' | 'down'
 export type RGB = [number, number, number]
 export type Theme = { page: RGB; surface: RGB; ocean: RGB; border: RGB; tick: RGB; accent: RGB; shadow: number }
 export type Frame = { x: number; y: number; r: number } // where the resting globe sits, in CSS px
@@ -46,9 +47,9 @@ void main(){ vec3 A=uRot*a,B=uRot*b; vec2 s=A.xy*uR,e=B.xy*uR,d=e-s; float L=len
   vC=vec2(t,q.y*h); vL=L; vZ=q.x<0.?A.z:B.z; gl_Position=clip(s+d*t+n*q.y*h); }`, `
 in float vZ; in vec2 vC; flat in float vL; uniform float uW; uniform vec3 uCol;
 void main(){ if(vZ<0.) discard; float d=length(vec2(vC.x-clamp(vC.x,0.,vL),vC.y))-uW*.5; float a=clamp(.5-d,0.,1.)*smoothstep(0.,.12,vZ); if(a<=0.) discard; o=vec4(uCol,a); }`],
-  dot: [`in vec2 q; in vec3 a; in vec2 b; uniform float uDpr; out vec2 vC; out float vA; flat out int vId; flat out float vR;
-void main(){ vec3 p=uRot*a; float h=5.*uDpr; vId=int(b.x+.5); vR=2.9*uDpr;
-  vA=smoothstep(0.,.1,p.z)*(1.-smoothstep(7.*uDpr,14.*uDpr,b.y*uR)); vC=q*h; gl_Position=clip(p.xy*uR+vC); }`, `
+  dot: [`in vec2 q; in vec3 a; in vec2 b; uniform float uDpr; uniform int uActive; out vec2 vC; out float vA; flat out int vId; flat out float vR;
+void main(){ vec3 p=uRot*a; float h=8.*uDpr; vId=int(b.x+.5); bool on=vId==uActive; vR=(on?5.5:2.9)*uDpr;
+  vA=smoothstep(0.,.1,p.z)*(on?1.-smoothstep(40.*uDpr,60.*uDpr,b.y*uR):1.-smoothstep(7.*uDpr,14.*uDpr,b.y*uR)); vC=q*h; gl_Position=clip(p.xy*uR+vC); }`, `
 in vec2 vC; in float vA; flat in int vId; flat in float vR; uniform vec3 uCol; uniform float uDpr; uniform int uActive; uniform float uReveal;
 void main(){ float d=length(vC); float a=clamp(vR+1.2*uDpr-d+.5,0.,1.)*vA; if(a<=0.) discard;
   vec3 c=texelFetch(uState,ivec2(vId,vId==uActive&&uReveal>0.?1:0),0).rgb; o=vec4(mix(c,uCol,clamp(d-vR+.5,0.,1.)),a); }`],
@@ -62,37 +63,27 @@ const MAX_ZOOM = 9
 const CARRY = 0.8, GLIDE_MS = 520, MAX_SPIN = 0.03 // radians per ms
 
 type M3 = number[] // column-major, like WebGL
-const mul = (a: M3, b: M3): M3 => {
-  const o: M3 = []
-  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o.push(a[r] * b[c * 3] + a[r + 3] * b[c * 3 + 1] + a[r + 6] * b[c * 3 + 2])
-  return o
-}
-const turn = (x: number, y: number, z: number): M3 => {
-  const t = Math.hypot(x, y, z)
-  if (t < 1e-9) return [1, 0, 0, 0, 1, 0, 0, 0, 1]
-  x /= t; y /= t; z /= t
-  const c = Math.cos(t), s = Math.sin(t), k = 1 - c
-  return [c + x * x * k, y * x * k + z * s, z * x * k - y * s, x * y * k - z * s, c + y * y * k, z * y * k + x * s, x * z * k + y * s, y * z * k - x * s, c + z * z * k]
-}
-/** Remove rounding drift so the globe never skews. */
-const tidy = (m: M3): M3 => {
-  const n = (v: number[]) => { const l = Math.hypot(...v); return v.map((q) => q / l) }
-  const x = n(m.slice(0, 3)), d = x[0] * m[3] + x[1] * m[4] + x[2] * m[5], y = n([m[3] - d * x[0], m[4] - d * x[1], m[5] - d * x[2]])
-  return [...x, ...y, x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]
-}
-const facing = (lon: number, lat: number): M3 => {
+/** Lon/lat facing you; lat may run past 90 (over the pole). roll is 0 except while turning back upright. */
+const facing = (lon: number, lat: number, roll: number): M3 => {
   const a = lon * RAD, b = lat * RAD, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b)
-  return [ca, -sa * sb, sa * cb, 0, cb, sb, -sa, -ca * sb, ca * cb]
+  const m = [ca, -sa * sb, sa * cb, 0, cb, sb, -sa, -ca * sb, ca * cb]
+  if (!roll) return m
+  const c = Math.cos(roll * RAD), s = Math.sin(roll * RAD), o: M3 = []
+  for (let i = 0; i < 9; i += 3) o.push(c * m[i] - s * m[i + 1], s * m[i] + c * m[i + 1], m[i + 2])
+  return o
 }
 
 export class Globe {
   mesh!: Mesh
   zoom = 1
-  private m: M3 = facing(18, 8) // free rotation: no fixed axis, so nothing stops at the poles
+  // Like a globe on a stand: sideways spins it on its own axis, up and down tips it toward you.
+  // It never leans sideways, so there is nothing to straighten. Tipping can carry on over the poles.
+  private lon = 18; private lat = 8; private roll = 0
+  private m: M3 = facing(18, 8, 0)
   progress = 0
   onTap: (place: number) => void = () => {}
-  /** How far north leans from straight up, in degrees. Fires as it changes. */
-  onLean: (deg: number) => void = () => {}
+  /** 'down' when upside down, 'pole' when looking at a pole, else 'up'. Fires as it changes. */
+  onLean: (l: Lean) => void = () => {}
   onMotionEnd: (frames: number[]) => void = () => {}
 
   private gl!: WebGL2RenderingContext
@@ -110,8 +101,8 @@ export class Globe {
   private active = -1; private reveal = 9; private tap: [number, number, number] = [0, 0, 1]
   private lifted = -1; private lift = 0; private liftV = 0; private falling = -1; private fall = 0
   private vel = [0, 0] // spin about the screen's x and y axes, radians per ms
-  private lean = 0
-  private fly: { t: number; dur: number; from: M3; axis: number[]; z0: number; z1: number } | null = null
+  private lean: Lean = 'up'
+  private fly: { t: number; dur: number; a: number[]; b: number[] } | null = null
   private wheelTo = 0
   private frames: number[] = []; private moving = false
   private cleanup: (() => void)[] = []
@@ -226,34 +217,32 @@ export class Globe {
 
   flyTo(place: number, zoom?: number) {
     this.tap = toSphere(...this.places[place].center!)
-    this.turnTo(facing(...this.places[place].center!), zoom ?? this.zoom)
+    this.turnTo(...this.places[place].center!, zoom ?? this.zoom)
   }
 
-  look(lon: number, lat: number, zoom: number) { this.turnTo(facing(lon, lat), zoom) }
+  look(lon: number, lat: number, zoom: number) { this.turnTo(lon, lat, zoom) }
 
-  /** Put north back at the top without losing your place. */
-  level() {
+  /** North at the top and the poles out of the way, still facing the same part of the world. */
+  level(zoom = this.zoom) {
     const [lon, lat] = this.view()
-    this.turnTo(facing(lon, lat), this.zoom)
+    this.turnTo(lon, clamp(lat, -35, 35), zoom)
   }
 
-  private turnTo(to: M3, zoom: number) {
+  private turnTo(lon: number, lat: number, zoom: number) {
     this.vel = [0, 0]
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.m = to; this.zoom = zoom; this.wake(); return }
-    // Shortest single turn from here to there.
-    const f = this.m, d = mul(to, [f[0], f[3], f[6], f[1], f[4], f[7], f[2], f[5], f[8]])
-    const ang = Math.acos(clamp((d[0] + d[4] + d[8] - 1) / 2, -1, 1))
-    let v = [d[5] - d[7], d[6] - d[2], d[1] - d[3]], l = Math.hypot(...v)
-    if (l < 1e-4) {
-      // Exactly half a turn (or none): read the axis off the diagonal instead.
-      v = [Math.sqrt(Math.max(0, d[0] + 1)), Math.sqrt(Math.max(0, d[4] + 1)), Math.sqrt(Math.max(0, d[8] + 1))]
-      if (d[1] < 0) v[1] = -v[1]
-      if (d[2] < 0 || (v[0] < 1e-4 && d[5] < 0)) v[2] = -v[2]
-      l = Math.hypot(...v)
-    }
-    this.fly = { t: 0, dur: 500 + ang * 260, from: f, axis: v.map((q) => (q / l) * ang), z0: this.zoom, z1: zoom }
+    // Upside down is the same view as right way up, turned half a circle: describe it that way and unwind the turn.
+    if (Math.cos(this.lat * RAD) < 0) {
+      const [vx, vy] = this.view()
+      this.lon = vx; this.lat = vy; this.roll += this.roll > 0 ? -180 : 180
+    } else this.lat = this.view()[1]
+    const dl = ((((lon - this.lon) % 360) + 540) % 360) - 180
+    const a = [this.lon, this.lat, this.zoom, this.roll], b = [this.lon + dl, lat, zoom, 0]
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.set(b); this.wake(); return }
+    this.fly = { t: 0, dur: 500 + Math.min(200, Math.hypot(dl, lat - this.lat, this.roll)) * 4, a, b }
     this.wake()
   }
+
+  private set(v: number[]) { [this.lon, this.lat, this.zoom, this.roll] = v; this.m = facing(this.lon, this.lat, this.roll) }
 
   /** Lon/lat at the middle of the screen. */
   view(): [number, number] { return [Math.atan2(this.m[2], this.m[8]) / RAD, Math.asin(clamp(this.m[5], -1, 1)) / RAD] }
@@ -293,6 +282,8 @@ export class Globe {
 
   private step(dt: number): boolean {
     let busy = false
+    // Only left over if a turn back upright was interrupted by a touch.
+    if (this.roll && !this.fly) { this.roll *= Math.exp(-dt / 120); if (Math.abs(this.roll) < 0.2) this.roll = 0; this.spin(0, 0); busy = true }
     if (this.frameTo) {
       const a = this.frame, b = this.frameTo, k = 1 - Math.exp(-dt / 110)
       this.frame = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, r: a.r + (b.r - a.r) * k }
@@ -303,8 +294,7 @@ export class Globe {
       const f = this.fly
       f.t = Math.min(1, f.t + dt / f.dur)
       const e = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2
-      this.m = tidy(mul(turn(f.axis[0] * e, f.axis[1] * e, f.axis[2] * e), f.from))
-      this.zoom = f.z0 + (f.z1 - f.z0) * e
+      this.set(f.a.map((x, i) => x + (f.b[i] - x) * e))
       if (f.t === 1) this.fly = null
       busy = true
     } else if (!this.touches.size) {
@@ -315,11 +305,6 @@ export class Globe {
         // Stop once it moves under a tenth of a pixel per frame.
         if (Math.hypot(...this.vel) * 16 * this.frame.r * this.zoom < 0.1) this.vel = [0, 0]
         busy = true
-      }
-      // Small tilts ease back to north-up. Past the poles it stays however you left it.
-      const lean = this.leanNow()
-      if (Math.abs(lean) > 0.004 && Math.abs(lean) < 0.7 && Math.abs(this.m[5]) < 0.95) {
-        this.m = tidy(mul(turn(0, 0, lean * (1 - Math.exp(-dt / 260))), this.m)); busy = true
       }
       const target = clamp(this.wheelTo || this.zoom, 1, MAX_ZOOM)
       if (Math.abs(target - this.zoom) > 0.001) { this.zoom += (target - this.zoom) * (1 - Math.exp(-dt / 90)); busy = true } else { this.zoom = target; this.wheelTo = 0 }
@@ -333,11 +318,19 @@ export class Globe {
     return busy
   }
 
-  private spin(x: number, y: number) { this.m = tidy(mul(turn(x, y, 0), this.m)) }
-  private leanNow() { return Math.atan2(this.m[3], this.m[4]) }
+  /** Tip by x and spin by y, in radians of finger travel. */
+  private spin(x: number, y: number) {
+    const c = Math.cos(this.lat * RAD)
+    // Away from the equator the axis needs more spin to keep up with your finger. Upside down it runs the
+    // other way. This curve does both and passes smoothly through zero at the pole itself.
+    this.lon -= (y / RAD) * (c * 1.12) / (c * c + 0.12)
+    this.lat += x / RAD
+    if (Math.abs(this.lat) > 360) this.lat %= 360
+    this.m = facing(this.lon, this.lat, this.roll)
+  }
 
   draw() {
-    const lean = Math.round(this.leanNow() / RAD)
+    const lean: Lean = this.m[4] < 0 ? 'down' : Math.abs(this.m[5]) > 0.95 ? 'pole' : 'up'
     if (lean !== this.lean) { this.lean = lean; this.onLean(lean) }
     const { gl, theme: t, dpr } = this
     if (!t || gl.isContextLost()) return
@@ -464,7 +457,9 @@ export class Globe {
       } else if (a && z && z.t > a.t && e.timeStamp - z.t < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const dt = Math.max(8, z.t - a.t), v = [((z.x - a.x) / dt) * CARRY, ((z.y - a.y) / dt) * CARRY]
         const f = Math.min(1, MAX_SPIN / Math.max(1e-9, Math.hypot(...v)))
-        this.vel = [v[0] * f, v[1] * f]
+        // A mostly sideways (or mostly up-down) flick glides cleanly that way instead of drifting off at an angle.
+        const [ax, ay] = v.map(Math.abs), keep = (a: number, b: number) => clamp((a / (b || 1e-9) - 0.25) / 0.35, 0, 1)
+        this.vel = [v[0] * f * keep(ax, ay), v[1] * f * keep(ay, ax)]
       }
     }
     on('pointerup', end); on('pointercancel', end)

@@ -1,6 +1,6 @@
 // One globe for the whole app. Screens say where it sits; it glides between them.
 import { gunzipSync } from 'fflate'
-import { Globe, type Place, type RGB } from '../globe/engine'
+import { Globe, type Lean, type Place, type RGB } from '../globe/engine'
 import { HUES, LOOKS, VIEWS, mix } from '../globe/palette'
 import data from '../globe/places.json'
 import { placeState, tally } from '../core/knowledge'
@@ -12,7 +12,7 @@ export const indexOf = new Map(places.map((p, i) => [p.id, i]))
 export const QUIZ_IDS = places.filter((p) => p.id).map((p) => p.id!)
 const WORLD_MODES = ['flags', 'capitals', 'find']
 
-export const stage = $state<{ status: 'loading' | 'ready' | 'no-webgl' | 'failed'; shown: boolean; lean: number }>({ status: 'loading', shown: false, lean: 0 })
+export const stage = $state<{ status: 'loading' | 'ready' | 'no-webgl' | 'failed'; shown: boolean; lean: Lean }>({ status: 'loading', shown: false, lean: 'up' })
 export let globe: Globe | undefined
 /** Countries won in the last round, waiting to be coloured in on Home. */
 export const gained: string[] = []
@@ -38,7 +38,7 @@ export function dress(kind: 'world' | 'plain', skip: string[] = []) {
 export function viewGroup(group: string | null) {
   const v = group && VIEWS[group]
   if (v) globe?.look(v[0], v[1], v[2])
-  else globe?.zoomTo(1)
+  else globe?.level(1)
 }
 
 function fit(glide: boolean) {
