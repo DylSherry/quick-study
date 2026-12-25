@@ -8,7 +8,7 @@ export type Theme = { page: RGB; surface: RGB; ocean: RGB; border: RGB; tick: RG
 export type Frame = { x: number; y: number; r: number } // where the resting globe sits, in CSS px
 
 const V = `#version 300 es
-precision highp float; precision highp sampler2D;
+precision highp float; precision highp int; precision highp sampler2D;
 uniform mat3 uRot; uniform vec2 uRes; uniform vec2 uMid; uniform float uR; uniform sampler2D uState;
 vec4 clip(vec2 px){ return vec4((uMid+px)/uRes*2.-1.,0.,1.); }
 `
@@ -154,6 +154,7 @@ export class Globe {
       add(gl.VERTEX_SHADER, V + SRC[k][0])
       add(gl.FRAGMENT_SHADER, V.replace(/vec4 clip.*\n/, '') + 'out vec4 o;' + SRC[k][1])
       gl.linkProgram(p)
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${k}: ${gl.getProgramInfoLog(p)}`)
       const cache = new Map<string, WebGLUniformLocation | null>()
       this.pr[k] = { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)! } }
     }
