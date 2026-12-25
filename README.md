@@ -12,3 +12,6 @@ Fast, offline study game: countries (globe, flags, capitals) and birds. Installa
 - Learning rules: `src/core/mastery.ts` (spacing), `src/core/knowledge.ts` (states), `src/core/round.ts` (what gets asked)
 - Styling: `src/theme/tokens.css`; globe colours: `src/globe/palette.ts`
 - Credits & licences: `CREDITS.md`
+
+## Releasing
+Bump the version with `npm version minor --no-git-tag-version` (or `patch`) before every push to `main`. It shows at the bottom of Settings, so users can tell whether they have the update.

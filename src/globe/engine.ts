@@ -1,7 +1,7 @@
 // WebGL2 globe. The mesh lives on the graphics chip; spinning only changes one small matrix.
 import { decode, buildMesh, placeAt, toSphere, type Mesh } from './mesh'
 
-export type Place = { id: string | null; name: string; capital?: string; group?: string; flag?: string; center?: [number, number]; dot?: boolean }
+export type Place = { id: string | null; name: string; capital?: string; group?: string; flag?: string; center?: [number, number]; dot?: boolean; wide?: number }
 export type Lean = 'up' | 'pole' | 'down'
 export type RGB = [number, number, number]
 export type Theme = { page: RGB; surface: RGB; ocean: RGB; border: RGB; tick: RGB; accent: RGB; shadow: number }

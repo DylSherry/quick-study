@@ -12,7 +12,7 @@
   import { go } from '../lib/router.svelte'
   import { HUES } from '../globe/palette'
   import { itemState, placeState, placeLevel, LEVEL_NAMES, type Level } from '../core/knowledge'
-  import { buildRound, todayRound, requeue, type Ask } from '../core/round'
+  import { buildRound, todayRound, requeue, weave, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
   import SegBar, { type Mark } from '../lib/SegBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
@@ -24,6 +24,7 @@
   import Celebrate from './Celebrate.svelte'
   import { newWins, run, keepRun } from '../lib/wins.svelte'
   import { ding, thud } from '../lib/sfx'
+  import Meet from './Meet.svelte'
   import Results, { type Miss } from './Results.svelte'
 
   let { topic, mode, group }: { topic: string; mode: string; group: string | null } = $props()
@@ -58,10 +59,11 @@
   const ask = $derived(asks[at] as Ask | undefined)
   const cfg = $derived(t?.manifest.modes.find((m) => m.id === ask?.modeId))
   const today = $derived(mode === 'today' || mode === 'refresh')
-  const total = $derived(asks.filter((a) => !a.retry).length)
-  const slotOf = (i: number) => asks.slice(0, i + 1).filter((a) => !a.retry).length - 1
-  const finding = $derived(cfg?.mode === 'globe-find' && !over)
-  const typing = $derived(cfg?.mode === 'type-answer' && !over)
+  const total = $derived(asks.filter((a) => !a.retry && !a.meet).length)
+  const slotOf = (i: number) => asks.slice(0, i + 1).filter((a) => !a.retry && !a.meet).length - 1
+  const meeting = $derived(!!ask?.meet && !over)
+  const finding = $derived(cfg?.mode === 'globe-find' && !over && !meeting)
+  const typing = $derived(cfg?.mode === 'type-answer' && !over && !meeting)
   const home = $derived(topic === 'birds' ? '#/birds' : '#/')
   const unit = $derived(topic === 'birds' ? 'birds' : 'countries')
   const pic = (i: Ask['item']) => (i.flag ? String(i.flag) : i.photo ? String(i.photo) : null)
@@ -76,6 +78,8 @@
     const items = group ? t.items.filter((i) => i.group === group) : t.items
     const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
     asks = today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
+    // Nobody can recall what they've never seen, so new ones get a card first.
+    if (settings.intro && topic === 'geography') asks = weave(asks, unseen, Math.random)
     at = 0; results = []; misses = []; won = []; learned = []; rose = []; wins = []; bestBefore = run.best; back = 0; over = false
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
@@ -83,7 +87,13 @@
     ready()
   }
 
+  const seenIn = (id: string, m: string) => !!progress.data[`${topic}/${m}/${id}`]?.seen
+  /** New in this mode. Typing only needs a card if the country itself is new. */
+  const unseen = (a: Ask) => (a.modeId === 'type' ? !modeIds(t!).some((m) => seenIn(a.item.id, m)) : !seenIn(a.item.id, a.modeId))
+
   function ready() {
+    clearInterval(clock)
+    if (ask!.meet) { q = null; told = null; return }
     picked = -1; told = null; typed = ''; hint = ''; shake = 0; other = null
     const m = t!.manifest.modes.find((x) => x.id === ask!.modeId)!
     q = m.mode === 'choice-quiz' ? makeChoiceQuestion(ask!.item, t!.items, m.prompt!, m.answer!, Math.random, m.prompt === 'flag' ? rivals(ask!.item.id) : [], (id) => m.prompt === 'flag' && tooAlike(ask!.item.id, id)) : null
@@ -101,7 +111,7 @@
   }
 
   function settle(ok: boolean, given: string, said = given === 'Out of time' ? given : `You said ${given}`) {
-    if (told || !ask || !t) return
+    if (told || !ask || ask.meet || !t) return
     clearInterval(clock)
     const { item, modeId } = ask, ms = modeIds(t), name = String(item.name), now = Date.now()
     const before = placeState(progress.data, topic, ms, item.id, now)
@@ -147,7 +157,7 @@
 
   function next() {
     clearTimeout(wait)
-    if (!told) return
+    if (!told && !ask?.meet) return
     if (at + 1 >= asks.length) { over = true; if (topic === 'geography') { if (today) finishToday(); wins = newWins() }; return }
     at++
     ready()
@@ -193,7 +203,8 @@
     // Untracked: saving an answer must not re-run this and wipe the country that just lit up.
     untrack(() => {
       g.select(-1); dress('plain')
-      if (at === 0) viewGroup(group)
+      // Coming from cards, step back so the globe doesn't give the answer away.
+      if (at === 0 || asks[at - 1]?.meet) viewGroup(group)
       else if (g.zoom > 2.5) g.zoomTo(1.4)
     })
     g.onTap = (i) => { if (told) skip(); else if (i >= 0 && places[i].id) settle(places[i].id === asks[at].item.id, places[i].name) }
@@ -209,12 +220,12 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what"><b>{today ? "Today's 10" : mode === 'mix' ? 'Mix' : label}</b>{#if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : 'Whole world')}</span>{/if}</div>
-    {#if run.now >= 3 && !over}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
+    <div class="what"><b>{today ? "Today's 10" : mode === 'mix' ? 'Mix' : label}</b>{#if meeting}<span class="again">New to you</span>{:else if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : 'Whole world')}</span>{/if}</div>
+    {#if run.now >= 3 && !over && !meeting}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
-    <span class="muted of"><b>{slotOf(ask?.first ?? at) + 1}</b> / {total}</span>
+    <span class="muted of"><b>{Math.min(total, slotOf(ask?.first ?? at) + (meeting ? 2 : 1))}</b> / {total}</span>
   </div>
-  <SegBar {results} {total} asking={!ask?.retry} />
+  <SegBar {results} {total} asking={!ask?.retry && !meeting} />
 {/snippet}
 
 {#snippet verdict()}
@@ -226,7 +237,7 @@
 
 <svelte:window onclick={(e) => { if (!finding && !over && !(e.target as Element).closest('.round')) skip() }} onmousedown={(e) => { if (typing && !(e.target as Element).closest('input')) e.preventDefault() }} />
 
-<section class={['screen', { over: finding || (over && wins.length > 0), bare: over && wins.length > 0, short: room && room.h < 560 }]} style={room ? `height:${room.h}px;transform:translateY(${room.top}px)` : ''}>
+<section class={['screen', { over: finding || meeting || (over && wins.length > 0), bare: over && wins.length > 0, short: room && room.h < 560 }]} style={room ? `height:${room.h}px;transform:translateY(${room.top}px)` : ''}>
   {#if problem}
     <div class="card note"><p>{problem}</p><button class="big primary" onclick={() => go(home)}>Back</button></div>
   {:else if t && ask}
@@ -235,6 +246,9 @@
     {:else if over}
       {@render head()}
       <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {learned} {rose} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
+    {:else if meeting}
+      <div class="card tight">{@render head()}</div>
+      <Meet id={ask.item.id} focus={cfg?.answer === 'capital' ? 'capital' : cfg?.mode === 'globe-find' ? 'place' : 'flag'} onNext={next} />
     {:else if finding}
       <div class="card tight">{@render head()}</div>
       <GlobeSlot />

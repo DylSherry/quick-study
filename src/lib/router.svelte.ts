@@ -4,6 +4,7 @@ export type Route =
   | { name: 'explore'; country: string | null }
   | { name: 'learn'; topic: string }
   | { name: 'party'; win: string }
+  | { name: 'sprint'; group: string | null }
   | { name: 'round'; topic: string; mode: string; group: string | null }
 
 export function parseHash(hash: string): Route {
@@ -11,6 +12,7 @@ export function parseHash(hash: string): Route {
   const [a, b, c] = path.split('/').filter(Boolean), q = new URLSearchParams(query)
   if (a === 'round' && b && c) return { name: 'round', topic: b, mode: c, group: q.get('group') }
   if (a === 'learn' && b) return { name: 'learn', topic: b }
+  if (a === 'sprint') return { name: 'sprint', group: q.get('group') }
   if (a === 'party' && b) return { name: 'party', win: decodeURIComponent(b) }
   if (a === 'explore') return { name: 'explore', country: q.get('c') }
   if (a === 'play' || a === 'progress' || a === 'birds' || a === 'settings' || a === 'credits') return { name: a }

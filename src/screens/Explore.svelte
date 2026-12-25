@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { stage, globe, dress, places, indexOf, viewGroup, WORLD_MODES } from '../lib/stage.svelte'
+  import { stage, globe, dress, closeUp, places, indexOf, viewGroup, WORLD_MODES } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { settings, isDark } from '../lib/settings.svelte'
   import { placeState, placeLevel, LEVEL_NAMES } from '../core/knowledge'
@@ -14,7 +14,7 @@
   // svelte-ignore state_referenced_locally
   let sel = $state(country ? (indexOf.get(country) ?? -1) : -1)
   const p = $derived(sel >= 0 ? places[sel] : null)
-  const status = $derived(p?.id ? { new: 'Not learned yet', lost: 'Not learned yet', learning: 'On the way', fading: 'Fading', known: 'You know this' }[placeState(progress.data, 'geography', WORLD_MODES, p.id, Date.now())] : '')
+  const status = $derived(p?.id ? { new: 'New', lost: 'Not learned yet', learning: 'On the way', fading: 'Fading', known: 'You know this' }[placeState(progress.data, 'geography', WORLD_MODES, p.id, Date.now())] : '')
 
   const level = $derived(p?.id ? placeLevel(progress.data, 'geography', WORLD_MODES, p.id, Date.now()) : 0)
 
@@ -29,7 +29,7 @@
       if (id && ['new', 'lost'].includes(placeState(progress.data, 'geography', WORLD_MODES, id, Date.now()))) g.paint(i, isDark(settings.theme) ? [226, 232, 240] : [51, 62, 79])
     }
     g.onTap = show
-    if (country && indexOf.has(country)) { const i = indexOf.get(country)!; untrack(() => show(i)); g.flyTo(i, places[i].dot ? 4 : 1.6) }
+    if (country && indexOf.has(country)) { const i = indexOf.get(country)!; untrack(() => show(i)); g.flyTo(i, closeUp(places[i])) }
     return () => { g.onTap = () => {}; g.select(-1) }
   })
 </script>
@@ -43,7 +43,7 @@
     {#if p?.id}
       {#key sel}<Flag src={p.flag!} class="f" />{/key}
       <div><h1>{p.name}</h1><p class="muted">{p.capital}</p></div>
-      <span class="tag">{#if level}<Medal {level} size={26} />{status === 'Fading' ? 'Fading' : LEVEL_NAMES[level]}{:else}<i style="background:{status === 'Not learned yet' ? 'var(--track)' : hue(p.group!)}"></i>{status}{/if}</span>
+      <span class="tag">{#if level}<Medal {level} size={26} />{status === 'Fading' ? 'Fading' : LEVEL_NAMES[level]}{:else}<i style="background:{status === 'New' ? 'var(--track)' : hue(p.group!)}"></i>{status}{/if}</span>
     {:else if p}<div><h1>{p.name}</h1><p class="muted">Not one of the quiz countries</p></div>
     {:else}<div><h1>Tap a country</h1><p class="muted">Drag to spin, pinch to zoom</p></div>{/if}
   </div>

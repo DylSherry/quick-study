@@ -27,6 +27,9 @@ export function answer(key: string, correct: boolean) {
   store()
 }
 
+/** Count today as played without touching what you know. */
+export const playedToday = () => { const d = dayKey(new Date()); if (!days.list.includes(d)) { days.list.push(d); store() } }
+
 export const finishToday = () => { days.tenDone = dayKey(new Date()); put(TODAY_KEY, days.tenDone) }
 
 export function downloadBackup() {

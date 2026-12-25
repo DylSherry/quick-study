@@ -1,6 +1,6 @@
-export type Settings = { theme: 'light' | 'dark' | 'system'; timer: boolean; sound: boolean }
+export type Settings = { theme: 'light' | 'dark' | 'system'; timer: boolean; sound: boolean; intro: boolean }
 const KEY = 'study.settings.v1'
-const DEFAULTS: Settings = { theme: 'system', timer: false, sound: false }
+const DEFAULTS: Settings = { theme: 'system', timer: false, sound: false, intro: true }
 
 function load(): Settings {
   try {
@@ -9,6 +9,7 @@ function load(): Settings {
       theme: ['light', 'dark', 'system'].includes(s.theme) ? s.theme : DEFAULTS.theme,
       timer: typeof s.timer === 'boolean' ? s.timer : DEFAULTS.timer,
       sound: typeof s.sound === 'boolean' ? s.sound : DEFAULTS.sound,
+      intro: typeof s.intro === 'boolean' ? s.intro : DEFAULTS.intro,
     }
   } catch {
     return { ...DEFAULTS }

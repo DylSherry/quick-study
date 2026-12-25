@@ -10,6 +10,9 @@ import { settings, isDark } from './settings.svelte'
 export const places = data as Place[]
 export const indexOf = new Map(places.map((p, i) => [p.id, i]))
 export const QUIZ_IDS = places.filter((p) => p.id).map((p) => p.id!)
+/** How close to go so a country is easy to see: big ones stay back, small ones come right up. */
+export const closeUp = (p: Place) => (p.dot || !p.wide ? 4 : Math.min(6, Math.max(1.6, 14 / p.wide)))
+
 export const WORLD_MODES = ['flags', 'type', 'capitals', 'find']
 
 export const stage = $state<{ status: 'loading' | 'ready' | 'no-webgl' | 'failed'; shown: boolean; lean: Lean }>({ status: 'loading', shown: false, lean: 'up' })

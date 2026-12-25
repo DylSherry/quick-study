@@ -2,8 +2,8 @@ import { isDue, itemState, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
 import type { Item } from './questions'
 
-/** retry: which repeat this is. first: where the question was first asked. */
-export type Ask = { item: Item; modeId: string; retry?: number; first?: number }
+/** retry: which repeat this is. first: where the question was first asked. meet: a card to read, not a question. */
+export type Ask = { item: Item; modeId: string; retry?: number; first?: number; meet?: boolean }
 type Opts = { items: Item[]; topic: string; modes: string[]; progress: ProgressMap; now: number; n: number; rng: () => number }
 
 /** Typing a name is harder than spotting it, so mixed rounds only ask for it once the easy version is known. */
@@ -51,6 +51,23 @@ export function todayRound(o: Opts & { region: string }): Ask[] {
   const step = fresh.findIndex((a) => NEEDS[a.modeId])
   if (step > 0) fresh.unshift(...fresh.splice(step, 1))
   return mix(fill(o.n, MAX_OLD.today, old, fresh, rest))
+}
+
+/**
+ * Introduce new countries before asking about them: meet up to three, then answer those mixed with
+ * older ones, then meet the next few. The gap between seeing and recalling is what makes it stick.
+ */
+export function weave(asks: Ask[], isNew: (a: Ask) => boolean, rng: () => number): Ask[] {
+  const fresh = asks.filter(isNew), old = asks.filter((a) => !isNew(a))
+  if (!fresh.length) return asks
+  const mix = mixer(rng), groups = Math.max(1, Math.floor((fresh.length + 1) / 3)), out: Ask[] = []
+  for (let g = 0; g < groups; g++) {
+    const part = <T>(a: T[]) => a.slice(Math.round((a.length * g) / groups), Math.round((a.length * (g + 1)) / groups))
+    const meet = part(fresh), ask = mix([...meet, ...part(old)]), last = meet[meet.length - 1]
+    if (ask.length > 1 && ask[0] === last) ask.push(ask.shift()!)
+    out.push(...meet.map((a) => ({ ...a, meet: true })), ...ask)
+  }
+  return out
 }
 
 /** Put a missed question back in a few turns later, twice at most. */

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { feature, mesh } from 'topojson-client'
-import { geoEquirectangular, geoPath } from 'd3-geo'
+import { geoArea, geoEquirectangular, geoPath } from 'd3-geo'
 import { presimplify, simplify } from 'topojson-simplify'
 import { decode, buildMesh, placeAt, Q } from '../src/globe/mesh'
 
@@ -57,6 +57,7 @@ for (const g of obj.geometries) {
   let i = id !== undefined ? slot.get(id)! : -1
   if (i < 0) { i = places.length; places.push({ id: null, name: g.properties.name }) } else found.add(id)
   const f: any = feature(w, g)
+  if (i < countries.length) places[i].wide = +((Math.sqrt(geoArea(f)) * 180) / Math.PI).toFixed(1) // rough width in degrees
   const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
   for (const coordinates of polys) addShape(trace({ type: 'Polygon', coordinates }), i)
 }
