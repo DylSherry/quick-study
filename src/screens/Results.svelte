@@ -1,42 +1,59 @@
 <script lang="ts">
-  export type Miss = { label: string; image: string | null; correct: string; given: string }
-  let { score, total, misses, onAgain, onBack }: { score: number; total: number; misses: Miss[]; onAgain: () => void; onBack: () => void } = $props()
+  import Flag from '../lib/Flag.svelte'
+  import type { Won } from './Round.svelte'
+  export type Miss = { title: string; image: string | null; given: string }
+  let { score, total, misses, won, back, unit, onAgain, onDone }: { score: number; total: number; misses: Miss[]; won: Won[]; back: number; unit: string; onAgain: (() => void) | null; onDone: () => void } = $props()
+  const N = 60
+  const tick = (i: number) => { const a = ((i + 0.5) / N) * 2 * Math.PI, f = (r: number) => `${110 + Math.sin(a) * r} ${110 - Math.cos(a) * r}`; return `M${f(88)}L${f(101)}` }
 </script>
 
-<section class="screen">
-  <h1 class="score">{score} / {total}</h1>
-  <p class="muted">{score === total ? 'Perfect round.' : misses.length === 1 ? '1 to review' : `${misses.length} to review`}</p>
+<div class="dial">
+  <svg viewBox="0 0 220 220" stroke-width="5" stroke-linecap="round" aria-hidden="true">{#each { length: N } as _, i}<path d={tick(i)} class={{ on: i < Math.round((score / total) * N) }} style="animation-delay:{i * 9}ms" />{/each}</svg>
+  <h1>{score}</h1><span class="muted">out of {total}</span>
+</div>
 
+<div class="list">
+  {#if won.length}
+    <div class="card">
+      <h2>{won.length} new {won.length === 1 ? unit.replace(/ies$/, 'y').replace(/s$/, '') : unit}</h2>
+      <div class="won">{#each won as w (w.id)}<span>{#if w.image}<Flag src={w.image} class="w" />{/if}{w.name}</span>{/each}</div>
+      {#if back}<p class="muted">Plus {back} brought back from fading</p>{/if}
+    </div>
+  {:else if back}<div class="card"><h2>{back} brought back from fading</h2></div>{/if}
   {#if misses.length}
-    <ul class="misses">
+    <div class="card">
+      <h2 class="muted">Worth another look</h2>
       {#each misses as m}
-        <li class="card miss">
-          {#if m.image}<img src={m.image} alt="" class="thumb" />{/if}
-          <div class="miss-text">
-            {#if m.label}<span class="label">{m.label}</span>{/if}
-            <span class="correct">{m.correct}</span>
-            <span class="given">You said <s>{m.given}</s></span>
-          </div>
-        </li>
+        <div class="miss">{#if m.image}<Flag src={m.image} class="m" />{/if}<div><b>{m.title}</b><span class="muted">{m.given}</span></div></div>
       {/each}
-    </ul>
+    </div>
   {/if}
+</div>
 
-  <div class="actions">
-    <button class="btn primary" onclick={onAgain}>Play again</button>
-    <button class="btn" onclick={onBack}>Back</button>
-  </div>
-</section>
+<div class="acts">
+  <button class={['big', { primary: !onAgain }]} onclick={onDone}>Done</button>
+  {#if onAgain}<button class="big primary" onclick={onAgain}>Play again</button>{/if}
+</div>
 
 <style>
-  .score { font-size: 52px; font-weight: 700; margin: var(--space-5) 0 0; text-align: center; }
-  .muted { text-align: center; color: var(--muted); margin: 0; }
-  .misses { list-style: none; padding: 0; margin: var(--space-4) 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .miss { display: flex; gap: var(--space-3); align-items: center; }
-  .thumb { width: 64px; height: 44px; object-fit: cover; border-radius: 6px; }
-  .miss-text { display: flex; flex-direction: column; gap: 2px; }
-  .label { font-size: 13px; color: var(--muted); }
-  .correct { font-weight: 700; color: var(--good); }
-  .given { font-size: 13px; color: var(--muted); }
-  .actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: auto; }
+  .dial { position: relative; flex: none; width: 200px; height: 200px; margin: 6px auto 2px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 600; }
+  .dial svg { position: absolute; inset: 0; }
+  .dial path { stroke: var(--track); }
+  .dial path.on { stroke: var(--good); animation: tick .25s backwards; }
+  @keyframes tick { from { stroke: var(--track); } }
+  h1 { font-size: 64px; line-height: 1; letter-spacing: -.04em; }
+  h2 { font-size: 17px; font-weight: 700; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin: 0 -16px; padding: 2px 16px 18px; }
+  .won { display: flex; flex-wrap: wrap; gap: 9px 14px; margin-top: 11px; }
+  .won span { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .won :global(.w) { width: 32px; border-radius: 5px; }
+  p { font-size: 15px; margin-top: 11px; }
+  .miss { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+  .miss :global(.m) { width: 60px; }
+  .miss div { display: flex; flex-direction: column; gap: 2px; }
+  .miss b { font-size: 18px; }
+  .miss span { font-size: 15px; }
+  .acts { display: flex; gap: 10px; flex: none; }
+  .acts .big { flex: 1; }
+  .acts .big + .big { flex: 2; }
 </style>

@@ -1,10 +1,13 @@
 import { describe, test, expect } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
-import { feature } from 'topojson-client'
+import { gunzipSync } from 'node:zlib'
+import { decode, buildMesh, placeAt } from '../../src/globe/mesh'
 
 const countries = JSON.parse(readFileSync('public/topics/geography/countries.json', 'utf8'))
 const manifest = JSON.parse(readFileSync('public/topics/geography/manifest.json', 'utf8'))
-const world = JSON.parse(readFileSync('public/topics/geography/world.json', 'utf8'))
+const places = JSON.parse(readFileSync('src/globe/places.json', 'utf8'))
+const raw = gunzipSync(readFileSync('public/topics/geography/globe.bin'))
+const mesh = buildMesh(decode(new Int16Array(new Uint8Array(raw).buffer)))
 const GROUPS = ['Africa', 'Europe', 'Asia', 'Americas', 'Oceania']
 
 describe('geography data', () => {
@@ -27,10 +30,10 @@ describe('geography data', () => {
     }
   })
 
-  test('every country is either a map shape or a small-country point', () => {
-    const fc = feature(world, world.objects.countries) as any
-    const shapeIds = new Set(fc.features.map((f: any) => f.properties.cid))
-    for (const c of countries) expect(shapeIds.has(c.id) || c.small === true, c.id).toBe(true)
+  test('the globe has every quiz country, and its centre point lands on it', () => {
+    expect(places.filter((p: any) => p.id).map((p: any) => p.id)).toEqual(countries.map((c: any) => c.id))
+    for (const p of places) if (p.id && !p.dot) expect(places[placeAt(mesh, p.center[0], p.center[1])]?.id, p.id).toBe(p.id)
+    expect(places.find((p: any) => p.id === 'tv').dot).toBe(true)
   })
 
   test("Côte d'Ivoire accepts Ivory Coast", () => {

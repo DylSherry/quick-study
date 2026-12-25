@@ -104,6 +104,7 @@ export class Globe {
   private state: Uint8Array
   private dpr = 1; private w = 1; private h = 1
   private frame: Frame = { x: 0, y: 0, r: 100 }
+  private frameTo: Frame | null = null
   private theme!: Theme
   private raf = 0; private last = 0; private dirty = true
   private active = -1; private reveal = 9; private tap: [number, number, number] = [0, 0, 1]
@@ -207,7 +208,8 @@ export class Globe {
   }
 
   /** Flood one country with colour, spreading out from where it was tapped. */
-  paint(place: number, rgb: RGB) {
+  paint(place: number, rgb: RGB, fromCentre = false) {
+    if (fromCentre) this.tap = toSphere(...this.places[place].center!)
     const n = this.places.length
     if (this.active >= 0) this.state.copyWithin(this.active * 4, (n + this.active) * 4, (n + this.active) * 4 + 3)
     this.state.set(rgb, (n + place) * 4)
@@ -226,6 +228,8 @@ export class Globe {
     this.tap = toSphere(...this.places[place].center!)
     this.turnTo(facing(...this.places[place].center!), zoom ?? this.zoom)
   }
+
+  look(lon: number, lat: number, zoom: number) { this.turnTo(facing(lon, lat), zoom) }
 
   /** Put north back at the top without losing your place. */
   level() {
@@ -254,10 +258,18 @@ export class Globe {
   /** Lon/lat at the middle of the screen. */
   view(): [number, number] { return [Math.atan2(this.m[2], this.m[8]) / RAD, Math.asin(clamp(this.m[5], -1, 1)) / RAD] }
 
-  resize(cssW: number, cssH: number, devW: number, devH: number, frame: Frame) {
-    this.w = devW; this.h = devH; this.dpr = devW / cssW; this.frame = frame
+  /** Move or resize the resting globe. With glide, it travels there instead of jumping. */
+  setFrame(f: Frame, glide: boolean) {
+    if (glide && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.frameTo = f
+    else { this.frame = f; this.frameTo = null }
+    this.wake()
+  }
+
+  zoomTo(z: number) { this.wheelTo = z; this.wake() }
+
+  resize(cssW: number, devW: number, devH: number) {
+    this.w = devW; this.h = devH; this.dpr = devW / cssW
     if (this.canvas.width !== devW || this.canvas.height !== devH) { this.canvas.width = devW; this.canvas.height = devH }
-    void cssH
     this.wake()
     if (this.gl) this.draw() // avoid a blank flash after a resize
   }
@@ -281,6 +293,12 @@ export class Globe {
 
   private step(dt: number): boolean {
     let busy = false
+    if (this.frameTo) {
+      const a = this.frame, b = this.frameTo, k = 1 - Math.exp(-dt / 110)
+      this.frame = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, r: a.r + (b.r - a.r) * k }
+      if (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.r - a.r) < 0.3) { this.frame = b; this.frameTo = null }
+      busy = true
+    }
     if (this.fly) {
       const f = this.fly
       f.t = Math.min(1, f.t + dt / f.dur)

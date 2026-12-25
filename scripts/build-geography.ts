@@ -1,4 +1,4 @@
-// Builds public/topics/geography/{countries.json,world.json} and copies flags.
+// Builds public/topics/geography/countries.json and copies flags.
 // Sources: world-atlas (Natural Earth, public domain), flag-icons (MIT),
 // i18n-iso-countries (MIT, numeric codes). Capitals/names below are facts, hand-curated.
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
@@ -250,5 +250,4 @@ const out = rows.map((r) => {
 })
 
 writeFileSync('public/topics/geography/countries.json', JSON.stringify(out))
-writeFileSync('public/topics/geography/world.json', JSON.stringify(w110))
 console.log(`countries: ${out.length}, small: ${out.filter((c) => c.small).map((c) => c.id).join(',')}`)

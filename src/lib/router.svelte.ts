@@ -1,25 +1,22 @@
-// Minimal hash router: #/ , #/t/geography , #/t/geography/flags?group=Africa , #/settings , #/credits
+// Hash routes: #/ #/play #/explore?c=ke #/progress #/birds #/round/geography/flags?group=Africa #/learn/birds #/settings #/credits
 export type Route =
-  | { name: 'home' }
-  | { name: 'topic'; topic: string }
-  | { name: 'play'; topic: string; modeId: string; group: string | null }
-  | { name: 'settings' }
-  | { name: 'credits' }
+  | { name: 'home' | 'play' | 'progress' | 'birds' | 'settings' | 'credits' }
+  | { name: 'explore'; country: string | null }
+  | { name: 'learn'; topic: string }
+  | { name: 'round'; topic: string; mode: string; group: string | null }
 
 export function parseHash(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?')
-  const parts = path.split('/').filter(Boolean)
-  const group = new URLSearchParams(query).get('group')
-  if (parts[0] === 't' && parts[1] && parts[2]) return { name: 'play', topic: parts[1], modeId: parts[2], group }
-  if (parts[0] === 't' && parts[1]) return { name: 'topic', topic: parts[1] }
-  if (parts[0] === 'settings') return { name: 'settings' }
-  if (parts[0] === 'credits') return { name: 'credits' }
+  const [a, b, c] = path.split('/').filter(Boolean), q = new URLSearchParams(query)
+  if (a === 'round' && b && c) return { name: 'round', topic: b, mode: c, group: q.get('group') }
+  if (a === 'learn' && b) return { name: 'learn', topic: b }
+  if (a === 'explore') return { name: 'explore', country: q.get('c') }
+  if (a === 'play' || a === 'progress' || a === 'birds' || a === 'settings' || a === 'credits') return { name: a }
   return { name: 'home' }
 }
 
-export const router = $state({ route: parseHash(location.hash) })
-addEventListener('hashchange', () => (router.route = parseHash(location.hash)))
+export const router = $state({ route: parseHash(location.hash), run: 0 })
+addEventListener('hashchange', () => { router.route = parseHash(location.hash); router.run++ })
 
-export function go(hash: string) {
-  location.hash = hash
-}
+export function go(hash: string) { location.hash = hash }
+export const roundLink = (topic: string, mode: string, group?: string | null) => `#/round/${topic}/${mode}${group ? `?group=${encodeURIComponent(group)}` : ''}`

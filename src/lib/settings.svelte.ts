@@ -21,7 +21,10 @@ export function saveSettings() {
   applyTheme()
 }
 
+export const isDark = (theme: Settings['theme']) => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+
 export function applyTheme() {
-  const dark = settings.theme === 'dark' || (settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+  const dark = isDark(settings.theme)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0d1117' : '#f4f5f9')
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
 }

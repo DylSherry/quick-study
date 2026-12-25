@@ -58,19 +58,3 @@ describe('mastery', () => {
     expect(averageMastery([], t0)).toBe(0)
   })
 })
-
-import { isFading } from '../../src/core/mastery'
-describe('isFading', () => {
-  test('unseen items are not fading', () => {
-    expect(isFading(NEW_ITEM, t0)).toBe(false)
-  })
-  test('a learned item fades after a long gap', () => {
-    let p = NEW_ITEM
-    for (let i = 0; i < 3; i++) p = recordAnswer(p, true, t0)
-    expect(isFading(p, t0)).toBe(false)
-    expect(isFading(p, t0 + 60 * DAY)).toBe(true)
-  })
-  test('never-correct items are weak, not fading', () => {
-    expect(isFading(recordAnswer(NEW_ITEM, false, t0), t0 + 60 * DAY)).toBe(false)
-  })
-})

@@ -1,61 +1,77 @@
 <script lang="ts">
-  import { getAllTopics, quizModes, type LoadedTopic } from '../lib/topicStore'
-  import { topicMastery, progress } from '../lib/progress.svelte'
-  import { isFading } from '../core/mastery'
-  import { go } from '../lib/router.svelte'
-  import { pct } from '../lib/format'
-  import TopicIcon from '../lib/TopicIcon.svelte'
+  import { onMount, untrack } from 'svelte'
+  import { stage, globe, dress, gained, places, indexOf, QUIZ_IDS, worldColour } from '../lib/stage.svelte'
+  import { progress } from '../lib/progress.svelte'
+  import { tally } from '../core/knowledge'
+  import { HUES, hue } from '../globe/palette'
+  import { go, roundLink } from '../lib/router.svelte'
+  import TopBar from '../lib/TopBar.svelte'
+  import GlobeSlot from '../lib/GlobeSlot.svelte'
+  import Ring from '../lib/Ring.svelte'
+  import Week from '../lib/Week.svelte'
+  import Nav from '../lib/Nav.svelte'
 
-  const topicsP = getAllTopics()
+  const M = ['flags', 'capitals', 'find']
+  const all = $derived(tally(progress.data, 'geography', M, QUIZ_IDS, Date.now()))
+  const name = (id: string) => places[indexOf.get(id)!].name
+  const fading = $derived(all.fading.length < 3 ? all.fading.map(name).join(' and ') : `${all.fading.slice(0, 2).map(name).join(', ')} and ${all.fading.length - 2} more`)
+  // With nothing fading, point at the continent closest to finished.
+  const next = $derived(Object.keys(HUES).map((g) => {
+    const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', M, ids, Date.now())
+    return { g, have: t.have, total: ids.length }
+  }).filter((c) => c.have < c.total).sort((a, b) => b.have / b.total - a.have / a.total)[0])
 
-  /** Fading items across all topics, and the quiz mode with the most of them. */
-  function fading(topics: LoadedTopic[]) {
-    const now = Date.now()
-    let total = 0, best = { n: 0, href: '' }
-    for (const t of topics) for (const m of quizModes(t.manifest)) {
-      const n = t.items.filter((i) => { const p = progress.data[`${t.manifest.id}/${m.id}/${i.id}`]; return p && isFading(p, now) }).length
-      total += n
-      if (n > best.n) best = { n, href: `#/t/${t.manifest.id}/${m.id}` }
-    }
-    return { total, href: best.href }
-  }
+  let timers: ReturnType<typeof setTimeout>[] = []
+  $effect(() => {
+    if (stage.status !== 'ready' || !globe) return
+    const g = globe, won = gained.splice(0)
+    g.onTap = (i) => { if (i >= 0 && places[i].id) go(`#/explore?c=${places[i].id}`) }
+    g.select(-1)
+    untrack(() => dress('world', won))
+    if (won.length) {
+      // Fly to what you just won and colour it in, one country at a time.
+      g.flyTo(indexOf.get(won[0])!, 1)
+      won.forEach((id, k) => timers.push(setTimeout(() => g.paint(indexOf.get(id)!, worldColour(id), true), 700 + k * 260)))
+    } else g.zoomTo(1)
+    return () => { g.onTap = () => {}; timers.forEach(clearTimeout); timers = [] }
+  })
+  onMount(() => () => timers.forEach(clearTimeout))
 </script>
 
-<section class="screen">
-  <div class="topbar">
-    <h1>Study</h1>
-    <button class="icon-btn" aria-label="Settings" onclick={() => go('#/settings')}>
-      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
-    </button>
+<section class="screen over">
+  <TopBar at="world" />
+  <div class="count">
+    <div><h1>Your world</h1><p class="muted">countries you know right now</p></div>
+    <p class="n"><b>{all.have}</b><span class="muted">/ {QUIZ_IDS.length}</span></p>
   </div>
-
-  {#await topicsP}
-    <p class="muted">Loading…</p>
-  {:then topics}
-    {@const f = fading(topics)}
-    {#if f.total > 0}
-      <a class="banner" href={f.href}>{f.total} {f.total === 1 ? 'thing is' : 'things are'} fading · Refresh now</a>
-    {/if}
-    {#each topics as t (t.manifest.id)}
-      {@const m = topicMastery(t.manifest.id, quizModes(t.manifest).map((x) => x.id), t.items.map((i) => i.id))}
-      <a class="card topic" href="#/t/{t.manifest.id}">
-        <TopicIcon id={t.manifest.id} />
-        <span class="mid">
-          <span class="name">{t.manifest.name}</span>
-          <span class="bar"><span style="width: {Math.round(m * 100)}%; background: var(--topic-{t.manifest.id}, var(--accent))"></span></span>
-        </span>
-        <span class="pct" style="color: var(--topic-{t.manifest.id}, var(--accent))">{pct(m)}</span>
-      </a>
-    {/each}
-  {:catch}
-    <p class="muted">Couldn't load topics. Check your connection and reopen the app.</p>
-  {/await}
+  <GlobeSlot />
+  {#if all.fading.length}
+    <a class="card go" href={roundLink('geography', 'refresh')}>
+      <Ring value={all.fading.length / Math.max(1, all.have)} color="var(--amber)" track="var(--amber-track)" text={String(all.fading.length)} />
+      <span class="t"><b>{all.fading.length === 1 ? '1 country is' : `${all.fading.length} countries are`} fading</b><span class="muted">{fading}</span></span>
+      <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </a>
+  {:else if next}
+    <a class="card go" href={roundLink('geography', 'mix', next.g)}>
+      <Ring value={next.have / next.total} color={hue(next.g)} track="var(--track)" text={String(next.have)} />
+      <span class="t"><b>{next.have ? 'Keep filling' : 'Start with'} {next.g}</b><span class="muted">{next.total - next.have} countries to go</span></span>
+      <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </a>
+  {/if}
+  <div class="wk"><Week /></div>
+  <Nav at="home" />
 </section>
 
 <style>
-  .topic { text-decoration: none; color: inherit; display: flex; gap: var(--space-4); align-items: center; padding: 20px; }
-  .mid { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); }
-  .bar { display: block; }
-  .name { font: 700 19px var(--font-display); }
-  .pct { font: 700 20px var(--font-display); }
+  .count { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 4px; flex: none; }
+  h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .count p { font-size: 15px; }
+  .n { display: flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
+  .n b { font-size: 46px; line-height: 1; letter-spacing: -.03em; }
+  .n span { font-size: 17px; font-weight: 600; }
+  .go { display: flex; align-items: center; gap: 14px; padding: 13px 14px; flex: none; }
+  .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 15px; }
+  .t b { font-size: 18px; }
+  .t span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-height: 690px) { .wk { display: none; } }
 </style>
