@@ -11,7 +11,7 @@
   import { asset } from '../lib/asset'
   import { go } from '../lib/router.svelte'
   import { HUES } from '../globe/palette'
-  import { itemState, placeState } from '../core/knowledge'
+  import { itemState, placeState, placeLevel, LEVEL_NAMES, type Level } from '../core/knowledge'
   import { buildRound, todayRound, requeue, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
   import SegBar, { type Mark } from '../lib/SegBar.svelte'
@@ -21,6 +21,9 @@
   import { mixed, mixupsOf } from '../lib/mixups'
   import { exact, judge, type Named } from '../core/typing'
   import { lookalikes, tooAlike } from '../core/lookalikes'
+  import Celebrate from './Celebrate.svelte'
+  import { newWins, run, keepRun } from '../lib/wins.svelte'
+  import { ding, thud } from '../lib/sfx'
   import Results, { type Miss } from './Results.svelte'
 
   let { topic, mode, group }: { topic: string; mode: string; group: string | null } = $props()
@@ -39,6 +42,9 @@
   let won = $state<Won[]>([])
   let learned = $state<Won[]>([])
   let back = $state(0)
+  let rose = $state<(Won & { level: Level })[]>([])
+  let wins = $state<string[]>([])
+  let bestBefore = 0
   let over = $state(false)
   let left = $state(0)
   let typed = $state('')
@@ -70,7 +76,7 @@
     const items = group ? t.items.filter((i) => i.group === group) : t.items
     const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
     asks = today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
-    at = 0; results = []; misses = []; won = []; learned = []; back = 0; over = false
+    at = 0; results = []; misses = []; won = []; learned = []; rose = []; wins = []; bestBefore = run.best; back = 0; over = false
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
     for (const a of asks) { const p = pic(a.item); if (p) new Image().src = asset(p) }
@@ -100,7 +106,11 @@
     const { item, modeId } = ask, ms = modeIds(t), name = String(item.name), now = Date.now()
     const before = placeState(progress.data, topic, ms, item.id, now)
     const seen = ms.some((m) => progress.data[`${topic}/${m}/${item.id}`]?.right)
+    const was = placeLevel(progress.data, topic, ms, item.id, now)
     answer(`${topic}/${modeId}/${item.id}`, ok)
+    // Repeats of a missed question neither build a run nor break one.
+    if (!ask.retry) keepRun(ok)
+    if (ok) ding(run.now); else thud()
     // Recalling the name proves you can spot the flag too.
     if (ok && modeId === 'type') answer(`${topic}/flags/${item.id}`, true)
     const after = placeState(progress.data, topic, ms, item.id, now)
@@ -111,8 +121,9 @@
     // Only say something when the buttons or globe don't already show it.
     let text = ''
     if (ok) {
-      const w = { id: item.id, name, image: pic(item) }
-      if (after === 'known' && before === 'fading') back++
+      const w = { id: item.id, name, image: pic(item) }, level = placeLevel(progress.data, topic, ms, item.id, now)
+      if (level > was && level > 1) { rose.push({ ...w, level }); text = LEVEL_NAMES[level] }
+      else if (after === 'known' && before === 'fading') back++
       else if (after === 'known' && before !== 'known') { learned.push(w); text = 'Learned' }
       else if (!seen) { if (!ask.retry) won.push(w); text = topic === 'birds' ? 'New bird' : 'New country' }
       if (topic === 'geography' && after !== before && !gained.includes(item.id)) gained.push(item.id)
@@ -124,7 +135,7 @@
     }
     told = { ok, text }
     toldAt = Date.now()
-    navigator.vibrate?.(ok ? 12 : [25, 40, 25])
+    navigator.vibrate?.(ok ? 10 + Math.min(run.now, 12) * 2 : [25, 40, 25])
     if (finding && globe) {
       const i = indexOf.get(item.id)!
       globe.paint(i, HUES[places[i].group!], !ok)
@@ -137,7 +148,7 @@
   function next() {
     clearTimeout(wait)
     if (!told) return
-    if (at + 1 >= asks.length) { over = true; if (today && topic === 'geography') finishToday(); return }
+    if (at + 1 >= asks.length) { over = true; if (topic === 'geography') { if (today) finishToday(); wins = newWins() }; return }
     at++
     ready()
   }
@@ -199,6 +210,7 @@
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     <div class="what"><b>{today ? "Today's 10" : mode === 'mix' ? 'Mix' : label}</b>{#if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : 'Whole world')}</span>{/if}</div>
+    {#if run.now >= 3 && !over}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
     <span class="muted of"><b>{slotOf(ask?.first ?? at) + 1}</b> / {total}</span>
   </div>
@@ -214,13 +226,15 @@
 
 <svelte:window onclick={(e) => { if (!finding && !over && !(e.target as Element).closest('.round')) skip() }} onmousedown={(e) => { if (typing && !(e.target as Element).closest('input')) e.preventDefault() }} />
 
-<section class={['screen', { over: finding, short: room && room.h < 560 }]} style={room ? `height:${room.h}px;transform:translateY(${room.top}px)` : ''}>
+<section class={['screen', { over: finding || (over && wins.length > 0), bare: over && wins.length > 0, short: room && room.h < 560 }]} style={room ? `height:${room.h}px;transform:translateY(${room.top}px)` : ''}>
   {#if problem}
     <div class="card note"><p>{problem}</p><button class="big primary" onclick={() => go(home)}>Back</button></div>
   {:else if t && ask}
-    {#if over}
+    {#if over && wins.length}
+      {#key wins[0]}<div class="party"><Celebrate win={wins[0]} onNext={() => (wins = wins.slice(1))} /></div>{/key}
+    {:else if over}
       {@render head()}
-      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {learned} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
+      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {learned} {rose} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
     {:else if finding}
       <div class="card tight">{@render head()}</div>
       <GlobeSlot />
@@ -258,6 +272,10 @@
 <style>
   .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 15px; }
   .what b { font-size: 18px; }
+  .run { flex: none; display: flex; align-items: center; gap: 5px; background: var(--good-soft); color: var(--good-text); border-radius: 99px; padding: 5px 11px; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; animation: bump .3s cubic-bezier(.2, 1.7, .4, 1); }
+  .run small { margin: 0; font-size: 12px; font-weight: 600; }
+  @keyframes bump { from { transform: scale(1.25); } }
+  .bare { padding: 0 !important; }
   .again { color: var(--accent); font-weight: 600; }
   .of { font-size: 17px; font-variant-numeric: tabular-nums; }
   .of b { font-size: 22px; color: var(--text); }

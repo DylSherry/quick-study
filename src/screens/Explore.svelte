@@ -3,9 +3,10 @@
   import { stage, globe, dress, places, indexOf, viewGroup, WORLD_MODES } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { settings, isDark } from '../lib/settings.svelte'
-  import { placeState } from '../core/knowledge'
+  import { placeState, placeLevel, LEVEL_NAMES } from '../core/knowledge'
   import { HUES, hue } from '../globe/palette'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
+  import Medal from '../lib/Medal.svelte'
   import Flag from '../lib/Flag.svelte'
   import Nav from '../lib/Nav.svelte'
 
@@ -14,6 +15,8 @@
   let sel = $state(country ? (indexOf.get(country) ?? -1) : -1)
   const p = $derived(sel >= 0 ? places[sel] : null)
   const status = $derived(p?.id ? { new: 'Not learned yet', lost: 'Not learned yet', learning: 'On the way', fading: 'Fading', known: 'You know this' }[placeState(progress.data, 'geography', WORLD_MODES, p.id, Date.now())] : '')
+
+  const level = $derived(p?.id ? placeLevel(progress.data, 'geography', WORLD_MODES, p.id, Date.now()) : 0)
 
   $effect(() => {
     if (stage.status !== 'ready' || !globe) return
@@ -40,7 +43,7 @@
     {#if p?.id}
       {#key sel}<Flag src={p.flag!} class="f" />{/key}
       <div><h1>{p.name}</h1><p class="muted">{p.capital}</p></div>
-      <span class="tag"><i style="background:{status === 'Not learned yet' ? 'var(--track)' : hue(p.group!)}"></i>{status}</span>
+      <span class="tag">{#if level}<Medal {level} size={26} />{status === 'Fading' ? 'Fading' : LEVEL_NAMES[level]}{:else}<i style="background:{status === 'Not learned yet' ? 'var(--track)' : hue(p.group!)}"></i>{status}{/if}</span>
     {:else if p}<div><h1>{p.name}</h1><p class="muted">Not one of the quiz countries</p></div>
     {:else}<div><h1>Tap a country</h1><p class="muted">Drag to spin, pinch to zoom</p></div>{/if}
   </div>

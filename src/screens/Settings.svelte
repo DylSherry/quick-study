@@ -1,10 +1,12 @@
 <script lang="ts">
   import { settings, saveSettings } from '../lib/settings.svelte'
   import { days, downloadBackup, restoreBackup } from '../lib/progress.svelte'
+  import { guide, installed, shareApp } from '../lib/install.svelte'
   import { dress } from '../lib/stage.svelte'
   const themes = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as const
   const set = (v: (typeof themes)[number][0]) => { settings.theme = v; saveSettings(); dress('world') }
   let note = $state('')
+  let shared = $state('')
   async function restore(e: Event & { currentTarget: HTMLInputElement }) {
     const f = e.currentTarget.files?.[0], input = e.currentTarget
     if (!f) return
@@ -18,6 +20,9 @@
   <div class="bar-top"><a class="round" href="#/" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a><h1>Settings</h1></div>
   <div class="card row"><b>Look</b><div class="seg">{#each themes as [v, l] (v)}<button aria-pressed={settings.theme === v} onclick={() => set(v)}>{l}</button>{/each}</div></div>
   <label class="card row"><span><b>Timer</b><small class="muted">15 seconds a question</small></span><input type="checkbox" bind:checked={settings.timer} onchange={saveSettings} /></label>
+  <label class="card row"><span><b>Sounds</b><small class="muted">Notes that climb with your run</small></span><input type="checkbox" bind:checked={settings.sound} onchange={saveSettings} /></label>
+  <button class="card row wide" onclick={async () => (shared = await shareApp())}><span><b>Share with friends</b><small class="muted">{shared || 'They get steps to add it to their phone'}</small></span><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7l4-3.800L16 7M7 11H5.500v9.500h13V11H17" /></svg></button>
+  {#if !installed}<button class="card row wide" onclick={() => (guide.open = true)}><b>Add to home screen</b><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>{/if}
   <div class="card back">
     <span><b>Backup</b><small class="muted">{when}</small></span>
     <div><button class="pill" onclick={() => { downloadBackup(); note = 'Saved to your downloads.' }}>Save</button><label class="pill">Restore<input type="file" accept=".json,application/json,text/plain" onchange={restore} /></label></div>
@@ -30,7 +35,8 @@
   .round { color: var(--text); }
   .row { display: flex; justify-content: space-between; align-items: center; min-height: 72px; font-size: 17px; }
   span { display: flex; flex-direction: column; gap: 2px; }
-  small { font-size: 15px; }
+  small { font-size: 15px; overflow-wrap: anywhere; }
+  .wide { width: 100%; flex: none; }
   .seg { display: flex; background: var(--soft); border-radius: 22px; padding: 3px; }
   .seg button { height: 40px; padding: 0 14px; border-radius: 20px; font-weight: 600; font-size: 15px; color: var(--muted); }
   .seg [aria-pressed='true'] { background: var(--strong); color: var(--on-strong); }

@@ -11,6 +11,10 @@
   import Learn from './screens/Learn.svelte'
   import Settings from './screens/Settings.svelte'
   import Credits from './screens/Credits.svelte'
+  import Celebrate from './screens/Celebrate.svelte'
+  import Install from './screens/Install.svelte'
+  import { guide } from './lib/install.svelte'
+  import { go } from './lib/router.svelte'
 
   applyTheme()
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); if (router.route.name !== 'round') dress('world') })
@@ -24,10 +28,12 @@
 {:else if r.name === 'explore'}<Explore country={r.country} />
 {:else if r.name === 'progress'}<Progress />
 {:else if r.name === 'round'}{#key `${r.topic}/${r.mode}/${r.group}`}<Round topic={r.topic} mode={r.mode} group={r.group} />{/key}
+{:else if r.name === 'party'}{#key r.win}<Celebrate win={r.win} preview onNext={() => go('#/')} />{/key}
 {:else if r.name === 'birds'}<Birds />
 {:else if r.name === 'learn'}<Learn topic={r.topic} />
 {:else if r.name === 'settings'}<Settings />
 {:else}<Credits />{/if}
+{#if guide.open}<Install />{/if}
 
 <style>
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

@@ -257,6 +257,9 @@ export class Globe {
     this.wake()
   }
 
+  /** One slow lap, for showing off. */
+  twirl() { this.level(1); const f = this.fly; if (f) { f.b[0] = f.a[0] - 360; f.dur = 5200 } }
+
   zoomTo(z: number) { this.wheelTo = z; this.wake() }
 
   resize(cssW: number, devW: number, devH: number) {

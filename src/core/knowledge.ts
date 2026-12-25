@@ -53,3 +53,14 @@ export function tally(progress: ProgressMap, topic: string, modes: string[], ids
   }
   return t
 }
+
+/** 0 none, 1 bronze (known), 2 silver (holds for about a week), 3 gold (holds for three weeks or more). */
+export type Level = 0 | 1 | 2 | 3
+export const LEVEL_NAMES = ['', 'Bronze', 'Silver', 'Gold']
+export function levelOf(p: ItemProgress | undefined, now: number): Level {
+  const s = itemState(p, now)
+  if (s !== 'known' && s !== 'fading') return 0
+  return p!.gap >= 21 ? 3 : p!.gap >= 6 ? 2 : 1
+}
+export const placeLevel = (progress: ProgressMap, topic: string, modes: string[], id: string, now: number) =>
+  Math.max(...modes.map((m) => levelOf(progress[`${topic}/${m}/${id}`], now))) as Level

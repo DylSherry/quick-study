@@ -4,6 +4,9 @@
   import { tally } from '../core/knowledge'
   import { HUES, hue } from '../globe/palette'
   import { roundLink } from '../lib/router.svelte'
+  import Medal from '../lib/Medal.svelte'
+  import { levels, run } from '../lib/wins.svelte'
+  import { LEVEL_NAMES } from '../core/knowledge'
   import Ring from '../lib/Ring.svelte'
   import Week from '../lib/Week.svelte'
   import Nav from '../lib/Nav.svelte'
@@ -11,6 +14,7 @@
   const M = WORLD_MODES, TICKS = 24, now = Date.now()
   const ticks = (k: number) => (k ? Math.max(1, Math.floor(k * TICKS)) : 0)
   const modes = $derived([['flags', 'Flags', 'accent'], ['type', 'Type', 'violet'], ['capitals', 'Capitals', 'amber'], ['find', 'Find', 'good']].map(([id, label, c]) => ({ id, label, c, ...tally(progress.data, 'geography', [id], QUIZ_IDS, now) })))
+  const medals = $derived(levels())
   const world = $derived(tally(progress.data, 'geography', M, QUIZ_IDS, now))
   const conts = $derived(Object.keys(HUES).map((g) => {
     const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', M, ids, now)
@@ -38,6 +42,11 @@
       </a>
     {/each}
   </div>
+  <div class="card medals">
+    {#each [3, 2, 1] as const as l (l)}<div><Medal level={l} size={40} /><b>{medals[l]}</b><span class="muted">{LEVEL_NAMES[l]}</span></div>{/each}
+    <p class="muted">Bronze is right on two days. Silver sticks for a week, gold for three.</p>
+  </div>
+  {#if run.best >= 3}<div class="card best"><span class="muted">Best run</span><b>{run.best} in a row</b></div>{/if}
   {#if world.coming}<p class="muted key">Paler means on the way. Get a country right on a second day and it's yours.</p>{/if}
   <Week />
   <div class="dock"><Nav at="progress" /></div>
@@ -56,6 +65,11 @@
   .conts a > b { font-weight: 600; }
   .conts span { text-align: right; font-variant-numeric: tabular-nums; }
   span b { color: var(--text); }
+  .medals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; padding: 18px 16px 15px; }
+  .medals div { display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: 600; }
+  .medals div b { font-size: 22px; margin-top: 7px; font-variant-numeric: tabular-nums; }
+  .medals p { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; margin-top: 13px; text-align: center; }
+  .best { display: flex; justify-content: space-between; font-size: 17px; }
   .key { font-size: 14px; line-height: 1.4; padding: 0 6px; }
   .dock { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
 </style>
