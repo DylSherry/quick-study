@@ -1,11 +1,11 @@
-import { placeState, placeLevel, type Level } from '../core/knowledge'
-import { winsOf } from '../core/wins'
+import { isYours, placeState, placeLevel, type Level } from '../core/knowledge'
+import { winsOf, worthShowing } from '../core/wins'
 import { places, QUIZ_IDS, WORLD_MODES } from './stage.svelte'
 import { progress } from './progress.svelte'
 
 const KEY = 'study.wins.v1', RUN_KEY = 'study.run.v1'
 const quiz = places.filter((p) => p.id).map((p) => ({ id: p.id!, group: p.group! }))
-const now = () => winsOf(quiz, new Set(QUIZ_IDS.filter((id) => ['known', 'fading'].includes(placeState(progress.data, 'geography', WORLD_MODES, id, Date.now())))))
+const now = () => winsOf(quiz, new Set(QUIZ_IDS.filter((id) => isYours(placeState(progress.data, 'geography', WORLD_MODES, id, Date.now())))))
 const read = (): string[] | null => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return Array.isArray(v) ? v : null } catch { return null } }
 const write = (v: string[]) => { try { localStorage.setItem(KEY, JSON.stringify(v)) } catch { /* storage full */ } }
 
@@ -16,8 +16,7 @@ let had = read() ?? (() => { const v = now(); write(v); return v })()
 export function newWins(): string[] {
   const fresh = now().filter((w) => !had.includes(w))
   if (fresh.length) { had = [...had, ...fresh]; write(had) }
-  // Reaching the whole world says it all.
-  return fresh.includes('World') ? ['World'] : fresh
+  return worthShowing(fresh)
 }
 
 export function levels(): Record<1 | 2 | 3, number> {

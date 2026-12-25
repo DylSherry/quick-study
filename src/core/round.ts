@@ -1,4 +1,4 @@
-import { isDue, itemState, urgency } from './knowledge'
+import { isDue, isYours, itemState, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
 import type { Item } from './questions'
 
@@ -18,7 +18,7 @@ function sort({ items, topic, modes, progress, now, rng }: Opts) {
   const mix = mixer(rng), at = (id: string, m: string) => progress[`${topic}/${m}/${id}`]
   const old: (Ask & { u: number })[] = [], fresh: Ask[] = [], rest: Ask[] = []
   for (const item of mix(items)) {
-    const ready = (m: string) => !NEEDS[m] || !modes.includes(NEEDS[m]) || itemState(at(item.id, m), now) !== 'new' || ['known', 'fading'].includes(itemState(at(item.id, NEEDS[m]), now))
+    const ready = (m: string) => !NEEDS[m] || !modes.includes(NEEDS[m]) || itemState(at(item.id, m), now) !== 'new' || (at(item.id, NEEDS[m])?.days >= 2 && isYours(itemState(at(item.id, NEEDS[m]), now)))
     const ms = mix(modes).filter(ready)
     const due = ms.filter((m) => isDue(at(item.id, m), now)).sort((a, b) => urgency(at(item.id, b), now) - urgency(at(item.id, a), now))[0]
     const unseen = ms.find((m) => itemState(at(item.id, m), now) === 'new')

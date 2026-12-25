@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest'
 import { levelOf, placeLevel } from '../../src/core/knowledge'
 import { NEW_ITEM, recordAnswer, type ItemProgress } from '../../src/core/mastery'
-import { winsOf } from '../../src/core/wins'
+import { winsOf, worthShowing } from '../../src/core/wins'
 const DAY = 86_400_000, t0 = new Date(2026, 0, 5, 12).getTime()
 
 /** Reviews each time it falls due; returns the level after each right answer. */
@@ -12,18 +12,17 @@ function climb(n: number) {
   return { p, t, out }
 }
 describe('levels', () => {
-  test('bronze on day two, silver within a week, gold in about a month', () => {
+  test('bronze straight away, silver the next day, gold in about a month', () => {
     const { out } = climb(6), first = (l: number) => out.find((o) => o[1] === l)![0]
-    expect(out[0][1]).toBe(0)
-    expect(first(1)).toBe(1)
-    expect(first(2)).toBeLessThanOrEqual(7)
+    expect(first(1)).toBe(0)
+    expect(first(2)).toBe(1)
     expect(first(3)).toBeGreaterThan(20)
     expect(first(3)).toBeLessThan(35)
   })
-  test('cramming earns nothing extra', () => {
+  test('cramming stops at bronze', () => {
     let p = NEW_ITEM
     for (let i = 0; i < 40; i++) p = recordAnswer(p, true, t0 + i * 60_000)
-    expect(levelOf(p, t0 + DAY / 4)).toBe(0)
+    expect(levelOf(p, t0 + DAY / 4)).toBe(1)
   })
   test('a forgotten country has no level, and the best mode counts', () => {
     const { p } = climb(3)
@@ -37,6 +36,11 @@ describe('wins', () => {
     expect(winsOf(places, new Set(['c0', 'c1']))).toEqual([])
     expect(winsOf(places, new Set(['c0', 'c1', 'c2']))).toEqual(['Oceania'])
     expect(winsOf(places, new Set(places.slice(0, 26).map((p) => p.id)))).toEqual(['Oceania', '25'])
+  })
+  test('several at once: only the biggest number is shown, and the whole world says it all', () => {
+    expect(worthShowing(['Africa', '25', '50'])).toEqual(['Africa', '50'])
+    expect(worthShowing(['Asia', '150', 'World'])).toEqual(['World'])
+    expect(worthShowing([])).toEqual([])
   })
   test('the whole world', () => expect(winsOf(places, new Set(places.map((p) => p.id)))).toContain('World'))
 })

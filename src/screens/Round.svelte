@@ -5,13 +5,13 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { getTopic, quizModes, type LoadedTopic } from '../lib/topicStore'
-  import { stage, globe, dress, gained, places, indexOf, nextRegion, viewGroup } from '../lib/stage.svelte'
+  import { stage, globe, dress, gained, places, indexOf, nextRegion, viewGroup, QUIZ_IDS, WORLD_MODES } from '../lib/stage.svelte'
   import { progress, answer, finishToday } from '../lib/progress.svelte'
   import { settings } from '../lib/settings.svelte'
   import { asset } from '../lib/asset'
   import { go } from '../lib/router.svelte'
   import { HUES } from '../globe/palette'
-  import { itemState, placeState, placeLevel, LEVEL_NAMES, type Level } from '../core/knowledge'
+  import { itemState, placeState, placeLevel, tally, LEVEL_NAMES, type Level } from '../core/knowledge'
   import { buildRound, todayRound, requeue, weave, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
   import SegBar, { type Mark } from '../lib/SegBar.svelte'
@@ -41,7 +41,6 @@
   let results = $state<Mark[]>([])
   let misses = $state<(Miss & { slot: number })[]>([])
   let won = $state<Won[]>([])
-  let learned = $state<Won[]>([])
   let back = $state(0)
   let rose = $state<(Won & { level: Level })[]>([])
   let wins = $state<string[]>([])
@@ -80,7 +79,7 @@
     asks = today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
     // Nobody can recall what they've never seen, so new ones get a card first.
     if (settings.intro && topic === 'geography') asks = weave(asks, unseen, Math.random)
-    at = 0; results = []; misses = []; won = []; learned = []; rose = []; wins = []; bestBefore = run.best; back = 0; over = false
+    at = 0; results = []; misses = []; won = []; rose = []; wins = []; bestBefore = run.best; back = 0; over = false
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
     for (const a of asks) { const p = pic(a.item); if (p) new Image().src = asset(p) }
@@ -132,10 +131,9 @@
     let text = ''
     if (ok) {
       const w = { id: item.id, name, image: pic(item) }, level = placeLevel(progress.data, topic, ms, item.id, now)
-      if (level > was && level > 1) { rose.push({ ...w, level }); text = LEVEL_NAMES[level] }
-      else if (after === 'known' && before === 'fading') back++
-      else if (after === 'known' && before !== 'known') { learned.push(w); text = 'Learned' }
-      else if (!seen) { if (!ask.retry) won.push(w); text = topic === 'birds' ? 'New bird' : 'New country' }
+      if (was && level > was) { rose.push({ ...w, level }); text = LEVEL_NAMES[level] }
+      else if (!seen) { won.push(w); text = topic === 'birds' ? 'New bird' : 'New country' }
+      else if (before !== after && ['fading', 'lost'].includes(before)) back++
       if (topic === 'geography' && after !== before && !gained.includes(item.id)) gained.push(item.id)
     } else {
       const wrong = t.items.find((x) => x.id !== item.id && String(cfg?.answer === 'capital' ? x.capital : x.name) === given)
@@ -245,7 +243,7 @@
       {#key wins[0]}<div class="party"><Celebrate win={wins[0]} onNext={() => (wins = wins.slice(1))} /></div>{/key}
     {:else if over}
       {@render head()}
-      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {learned} {rose} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
+      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={topic === 'geography' ? tally(progress.data, 'geography', WORLD_MODES, QUIZ_IDS, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
     {:else if meeting}
       <div class="card tight">{@render head()}</div>
       <Meet id={ask.item.id} focus={cfg?.answer === 'capital' ? 'capital' : cfg?.mode === 'globe-find' ? 'place' : 'flag'} onNext={next} />

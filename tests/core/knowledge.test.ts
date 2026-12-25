@@ -13,9 +13,9 @@ const missed = recordAnswer(NEW_ITEM, false, t0 - DAY)
 test('a country takes its best state across modes', () => {
   expect(placeState({ 'g/flags/ke': missed, 'g/find/ke': known(0) }, 'g', ['flags', 'capitals', 'find'], 'ke', t0)).toBe('known')
 })
-test('tally splits known, fading and on the way', () => {
+test('tally counts everything you know, from the first right answer', () => {
   const t = tally({ 'g/flags/ke': known(0), 'g/flags/ug': known(5), 'g/flags/tz': start(0), 'g/flags/za': known(60) }, 'g', ['flags'], ['ke', 'ug', 'tz', 'za', 'ng'], t0)
-  expect(t).toEqual({ have: 2, coming: 1, fading: ['ug'] })
+  expect(t).toEqual({ have: 3, fading: ['ug'] })
 })
 
 const items: Item[] = Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, group: i < 20 ? 'A' : 'B' }))
@@ -62,6 +62,10 @@ describe("today's ten", () => {
 })
 
 describe('typing', () => {
+  test('one lucky answer that has faded does not unlock typing', () => {
+    const r = buildRound({ ...base, modes: ['flags', 'type'], items: items.slice(0, 1), progress: { 'g/flags/c0': start(5) }, rng: seededRng(1) })
+    expect(r[0].modeId).toBe('flags')
+  })
   const modes = ['flags', 'type']
   test('mixed rounds never ask you to type a flag you have not learned to spot', () => {
     const r = buildRound({ ...base, modes, progress: { 'g/flags/c0': start(1) }, rng: seededRng(1) })

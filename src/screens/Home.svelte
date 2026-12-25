@@ -43,7 +43,7 @@
 <section class="screen over">
   <TopBar at="world" />
   <div class="count">
-    <div><h1>Your world</h1><p class="muted">{all.coming ? `${all.coming} more on the way` : 'countries you know'}</p></div>
+    <div><h1>Your world</h1><p class="muted">countries so far</p></div>
     <p class="n"><b>{all.have}</b><span class="muted">/ {QUIZ_IDS.length}</span></p>
   </div>
   <GlobeSlot />

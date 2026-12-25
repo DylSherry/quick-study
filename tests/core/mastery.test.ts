@@ -10,7 +10,7 @@ const once = right(NEW_ITEM, t0)
 const known = right(once, t0 + DAY)
 
 describe('learning a country', () => {
-  test('one right answer is only a start', () => expect(itemState(once, t0)).toBe('learning'))
+  test('one right answer is a start', () => expect(itemState(once, t0)).toBe('learning'))
   test('ten right answers in one day are still only a start', () => {
     let p = NEW_ITEM
     for (let i = 0; i < 10; i++) p = right(p, t0 + i * 60_000)
@@ -24,6 +24,11 @@ describe('learning a country', () => {
 })
 
 describe('forgetting', () => {
+  test('a first right answer stays bright for three days, fades, then is lost', () => {
+    expect(itemState(once, t0 + 2 * DAY)).toBe('learning')
+    expect(itemState(once, t0 + 4 * DAY)).toBe('fading')
+    expect(itemState(once, t0 + 11 * DAY)).toBe('lost')
+  })
   test('known fades, then is lost', () => {
     expect(itemState(known, t0 + 3 * DAY)).toBe('known')
     expect(itemState(known, t0 + 5 * DAY)).toBe('fading')

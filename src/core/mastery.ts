@@ -1,9 +1,9 @@
-// Spaced repetition, kept small. A country is learned by getting it right on different days,
-// and each well-timed review makes the next gap longer. Pure TS, no UI imports.
+// Spaced repetition, kept small. A country counts from its first right answer, moves up by
+// being right again on another day, and each well-timed review makes the next gap longer. Pure TS, no UI imports.
 import { dayKey } from './days'
 
 export type ItemProgress = {
-  /** Separate days answered right, minus slips. 0 = not learned, 1 = started, 2+ = known. */
+  /** Separate days answered right, minus slips. 0 = not learned, 1 = just learned, 2+ = remembered. */
   days: number
   /** Days a known item stays fresh before it starts to fade. */
   gap: number

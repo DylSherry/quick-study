@@ -4,7 +4,7 @@
   import type { Level } from '../core/knowledge'
   import type { Won } from './Round.svelte'
   export type Miss = { title: string; image: string | null; given: string; fixed?: boolean }
-  let { score, total, misses, won, learned, rose = [], best = 0, back, unit, again = 'Play again', onAgain, onDone }: { score: number; total: number; misses: Miss[]; won: Won[]; learned: Won[]; rose?: (Won & { level: Level })[]; best?: number; again?: string; back: number; unit: string; onAgain: () => void; onDone: () => void } = $props()
+  let { score, total, misses, won, rose = [], best = 0, world = 0, back, unit, again = 'Play again', onAgain, onDone }: { score: number; total: number; misses: Miss[]; won: Won[]; world?: number; rose?: (Won & { level: Level })[]; best?: number; again?: string; back: number; unit: string; onAgain: () => void; onDone: () => void } = $props()
   const N = 60
   const tick = (i: number) => { const a = ((i + 0.5) / N) * 2 * Math.PI, f = (r: number) => `${110 + Math.sin(a) * r} ${110 - Math.cos(a) * r}`; return `M${f(88)}L${f(101)}` }
   const one = (n: number) => (n === 1 ? unit.replace(/ies$/, 'y').replace(/s$/, '') : unit)
@@ -25,10 +25,9 @@
 </div>
 
 <div class="list">
+  {#if won.length}{@render group(`${won.length} new ${one(won.length)}`, won, `${world ? `Your world: ${world}. ` : ''}Right again tomorrow makes ${won.length === 1 ? 'it' : 'them'} silver.`, 1)}{/if}
   {#if best}<div class="card"><h2>New best run: {best} in a row</h2></div>{/if}
   {#each [3, 2] as const as l (l)}{@const up = rose.filter((r) => r.level === l)}{#if up.length}{@render group(l === 3 ? 'Now gold' : 'Now silver', up, '', l)}{/if}{/each}
-  {#if learned.length}{@render group(`${count(learned.length)} learned`, learned, '', 1)}{/if}
-  {#if won.length}{@render group(`${won.length} new ${one(won.length)}`, won, `Get ${won.length === 1 ? 'it' : 'them'} right again tomorrow to keep ${won.length === 1 ? 'it' : 'them'}.`)}{/if}
   {#if back}<div class="card"><h2>{count(back)} refreshed</h2></div>{/if}
   {#if misses.length}
     <div class="card">

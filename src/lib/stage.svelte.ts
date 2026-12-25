@@ -26,7 +26,7 @@ let ro: ResizeObserver | undefined
 const look = () => LOOKS[isDark(settings.theme) ? 'dark' : 'light']
 export function worldColour(id: string, now = Date.now()): RGB {
   const l = look(), s = placeState(progress.data, 'geography', WORLD_MODES, id, now), h = HUES[places[indexOf.get(id)!].group!]
-  return s === 'known' ? h : s === 'fading' || s === 'learning' ? mix(h, l.faded, 0.42) : l.land
+  return s === 'known' || s === 'learning' ? h : s === 'fading' ? mix(h, l.faded, 0.42) : l.land
 }
 
 /** Colour the globe: your world, or all grey for the finding game. */
@@ -35,7 +35,6 @@ export function dress(kind: 'world' | 'plain', skip: string[] = []) {
   const l = look(), now = Date.now()
   const t = tally(progress.data, 'geography', WORLD_MODES, QUIZ_IDS, now)
   globe.progress = t.have / QUIZ_IDS.length
-  globe.soon = (t.have + t.coming) / QUIZ_IDS.length
   globe.setTheme(l.t)
   globe.setColors((i) => { const id = places[i].id; return !id ? l.other : kind === 'plain' || skip.includes(id) ? l.land : worldColour(id, now) })
 }
@@ -46,7 +45,7 @@ export function nextRegion(): string {
   let best = 'Africa', top = -1
   for (const g of Object.keys(HUES)) {
     const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', WORLD_MODES, ids, now)
-    const done = (t.have + t.coming) / ids.length
+    const done = t.have / ids.length
     if (done < 1 && done > top) { best = g; top = done }
   }
   return best
