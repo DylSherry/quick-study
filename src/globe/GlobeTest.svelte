@@ -28,6 +28,7 @@
   let picked = $state<number>(-1)
   let status = $state<'loading' | 'ready' | 'no-webgl' | 'failed'>('loading')
   let smooth = $state<{ fps: number; worst: number } | null>(null)
+  let lean = $state(0)
   const count = $derived(Object.keys(learned).length)
   const rings = $derived(groups.map((g) => {
     const all = quiz.filter((p) => p.group === g.name)
@@ -65,6 +66,7 @@
       const raw = gunzipSync(new Uint8Array(b))
       const g = new Globe(canvas, places)
       g.onTap = choose
+      g.onLean = (d) => (lean = d)
       g.onMotionEnd = (f) => {
         if (f.length < 15) return
         const s = f.toSorted((a, b) => a - b)
@@ -122,6 +124,11 @@
     {#if status === 'loading'}<p>Loading the globe…</p>
     {:else if status === 'no-webgl'}<p>This browser can't draw the globe. Try Chrome or Safari.</p>
     {:else if status === 'failed'}<p>The globe didn't load. Check your connection and refresh.</p>{/if}
+    {#if Math.abs(lean) > 12}
+      <button class="round north" onclick={() => globe!.level()} aria-label="Turn north back to the top">
+        <svg viewBox="0 0 24 24" aria-hidden="true" style="transform: rotate({lean}deg)"><path class="n" d="M12 3l5 9H7z" /><path class="s" d="M12 21l5-9H7z" /></svg>
+      </button>
+    {/if}
   </div>
 
   <section class="card" aria-live="polite">
@@ -140,7 +147,7 @@
     <button onclick={fillAll} disabled={status !== 'ready'}>Fill all</button>
     <button onclick={reset} disabled={status !== 'ready'}>Reset</button>
   </nav>
-  <p class="fps">{smooth ? `Last spin: ${smooth.fps} frames a second, slowest ${smooth.worst} ms` : 'Spin the globe to measure smoothness'}</p>
+  <p class="fps">{smooth ? `v2 · Last spin: ${smooth.fps} frames a second, slowest ${smooth.worst} ms` : 'v2 · Spin the globe to measure smoothness'}</p>
 </div>
 
 <style>
@@ -176,7 +183,11 @@
   .rings .l { font-size: 12px; font-weight: 600; color: var(--muted); }
   .done svg { animation: pop .6s cubic-bezier(.2, 1.6, .4, 1); }
   @keyframes pop { 40% { transform: scale(1.25); } }
-  .slot { flex: 1; min-height: 0; display: grid; place-items: center; text-align: center; color: var(--muted); }
+  .north { position: absolute; right: 0; bottom: 0; }
+  .round.north svg { stroke: none; width: 26px; }
+  .north .n { fill: #ef4444; }
+  .north .s { fill: var(--muted); }
+  .slot { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; text-align: center; color: var(--muted); }
   .card { background: var(--surface); border-radius: 22px; box-shadow: var(--shadow); padding: 0 16px; flex: none; height: 80px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; }
   .card img { border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 1px rgb(20 30 50 / .1); }
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

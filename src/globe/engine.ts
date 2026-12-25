@@ -57,13 +57,42 @@ void main(){ float d=length(vC); float a=clamp(vR+1.2*uDpr-d+.5,0.,1.)*vA; if(a<
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const RAD = Math.PI / 180
-const MAX_ZOOM = 9, MAX_LAT = 85
+const MAX_ZOOM = 9
+// Flick feel. MAX_SPIN is only a sanity limit: normal swipes must stay well under it, or they all feel the same.
+const CARRY = 0.8, GLIDE_MS = 520, MAX_SPIN = 0.03 // radians per ms
+
+type M3 = number[] // column-major, like WebGL
+const mul = (a: M3, b: M3): M3 => {
+  const o: M3 = []
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o.push(a[r] * b[c * 3] + a[r + 3] * b[c * 3 + 1] + a[r + 6] * b[c * 3 + 2])
+  return o
+}
+const turn = (x: number, y: number, z: number): M3 => {
+  const t = Math.hypot(x, y, z)
+  if (t < 1e-9) return [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  x /= t; y /= t; z /= t
+  const c = Math.cos(t), s = Math.sin(t), k = 1 - c
+  return [c + x * x * k, y * x * k + z * s, z * x * k - y * s, x * y * k - z * s, c + y * y * k, z * y * k + x * s, x * z * k + y * s, y * z * k - x * s, c + z * z * k]
+}
+/** Remove rounding drift so the globe never skews. */
+const tidy = (m: M3): M3 => {
+  const n = (v: number[]) => { const l = Math.hypot(...v); return v.map((q) => q / l) }
+  const x = n(m.slice(0, 3)), d = x[0] * m[3] + x[1] * m[4] + x[2] * m[5], y = n([m[3] - d * x[0], m[4] - d * x[1], m[5] - d * x[2]])
+  return [...x, ...y, x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]
+}
+const facing = (lon: number, lat: number): M3 => {
+  const a = lon * RAD, b = lat * RAD, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b)
+  return [ca, -sa * sb, sa * cb, 0, cb, sb, -sa, -ca * sb, ca * cb]
+}
 
 export class Globe {
   mesh!: Mesh
-  lon = 18; lat = 8; zoom = 1
+  zoom = 1
+  private m: M3 = facing(18, 8) // free rotation: no fixed axis, so nothing stops at the poles
   progress = 0
   onTap: (place: number) => void = () => {}
+  /** How far north leans from straight up, in degrees. Fires as it changes. */
+  onLean: (deg: number) => void = () => {}
   onMotionEnd: (frames: number[]) => void = () => {}
 
   private gl!: WebGL2RenderingContext
@@ -79,8 +108,9 @@ export class Globe {
   private raf = 0; private last = 0; private dirty = true
   private active = -1; private reveal = 9; private tap: [number, number, number] = [0, 0, 1]
   private lifted = -1; private lift = 0; private liftV = 0; private falling = -1; private fall = 0
-  private vel = { lon: 0, lat: 0 }
-  private fly: { t: number; dur: number; a: number[]; b: number[] } | null = null
+  private vel = [0, 0] // spin about the screen's x and y axes, radians per ms
+  private lean = 0
+  private fly: { t: number; dur: number; from: M3; axis: number[]; z0: number; z1: number } | null = null
   private wheelTo = 0
   private frames: number[] = []; private moving = false
   private cleanup: (() => void)[] = []
@@ -193,15 +223,36 @@ export class Globe {
   }
 
   flyTo(place: number, zoom?: number) {
-    const [lon, lat] = this.places[place].center!
-    const dl = ((((lon - this.lon) % 360) + 540) % 360) - 180
-    const b = [this.lon + dl, clamp(lat, -MAX_LAT, MAX_LAT), zoom ?? this.zoom]
-    this.tap = toSphere(lon, lat)
-    this.vel = { lon: 0, lat: 0 }
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { [this.lon, this.lat, this.zoom] = b; this.wake(); return }
-    this.fly = { t: 0, dur: 550 + Math.min(180, Math.hypot(dl, lat - this.lat)) * 4, a: [this.lon, this.lat, this.zoom], b }
+    this.tap = toSphere(...this.places[place].center!)
+    this.turnTo(facing(...this.places[place].center!), zoom ?? this.zoom)
+  }
+
+  /** Put north back at the top without losing your place. */
+  level() {
+    const [lon, lat] = this.view()
+    this.turnTo(facing(lon, lat), this.zoom)
+  }
+
+  private turnTo(to: M3, zoom: number) {
+    this.vel = [0, 0]
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.m = to; this.zoom = zoom; this.wake(); return }
+    // Shortest single turn from here to there.
+    const f = this.m, d = mul(to, [f[0], f[3], f[6], f[1], f[4], f[7], f[2], f[5], f[8]])
+    const ang = Math.acos(clamp((d[0] + d[4] + d[8] - 1) / 2, -1, 1))
+    let v = [d[5] - d[7], d[6] - d[2], d[1] - d[3]], l = Math.hypot(...v)
+    if (l < 1e-4) {
+      // Exactly half a turn (or none): read the axis off the diagonal instead.
+      v = [Math.sqrt(Math.max(0, d[0] + 1)), Math.sqrt(Math.max(0, d[4] + 1)), Math.sqrt(Math.max(0, d[8] + 1))]
+      if (d[1] < 0) v[1] = -v[1]
+      if (d[2] < 0 || (v[0] < 1e-4 && d[5] < 0)) v[2] = -v[2]
+      l = Math.hypot(...v)
+    }
+    this.fly = { t: 0, dur: 500 + ang * 260, from: f, axis: v.map((q) => (q / l) * ang), z0: this.zoom, z1: zoom }
     this.wake()
   }
+
+  /** Lon/lat at the middle of the screen. */
+  view(): [number, number] { return [Math.atan2(this.m[2], this.m[8]) / RAD, Math.asin(clamp(this.m[5], -1, 1)) / RAD] }
 
   resize(cssW: number, cssH: number, devW: number, devH: number, frame: Frame) {
     this.w = devW; this.h = devH; this.dpr = devW / cssW; this.frame = frame
@@ -211,10 +262,7 @@ export class Globe {
     if (this.gl) this.draw() // avoid a blank flash after a resize
   }
 
-  private rot(): number[] {
-    const a = this.lon * RAD, b = this.lat * RAD, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b)
-    return [ca, -sa * sb, sa * cb, 0, cb, sb, -sa, -ca * sb, ca * cb]
-  }
+  private rot(): M3 { return this.m }
 
   private wake() { this.dirty = true; if (!this.raf && this.gl) { this.last = 0; this.raf = requestAnimationFrame(this.tick) } }
 
@@ -224,7 +272,7 @@ export class Globe {
     this.last = now
     const busy = this.step(dt)
     if (busy || this.dirty) { this.dirty = false; this.draw() }
-    const spinning = !!this.fly || !!this.vel.lon || !!this.vel.lat || this.touches.size > 0
+    const spinning = !!this.fly || !!this.vel[0] || !!this.vel[1] || this.touches.size > 0
     if (spinning && !this.moving) { this.moving = true; this.frames = [] }
     if (!spinning && this.moving) { this.moving = false; this.onMotionEnd(this.frames) }
     if (busy || spinning || this.dirty) this.raf = requestAnimationFrame(this.tick)
@@ -237,19 +285,23 @@ export class Globe {
       const f = this.fly
       f.t = Math.min(1, f.t + dt / f.dur)
       const e = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2
-      const v = f.a.map((x, i) => x + (f.b[i] - x) * e)
-      this.lon = v[0]; this.lat = v[1]; this.zoom = v[2]
+      this.m = tidy(mul(turn(f.axis[0] * e, f.axis[1] * e, f.axis[2] * e), f.from))
+      this.zoom = f.z0 + (f.z1 - f.z0) * e
       if (f.t === 1) this.fly = null
       busy = true
     } else if (!this.touches.size) {
-      if (this.vel.lon || this.vel.lat) {
-        this.lon += this.vel.lon * dt
-        this.lat = clamp(this.lat + this.vel.lat * dt, -MAX_LAT, MAX_LAT)
-        const k = Math.exp(-dt / 400)
-        this.vel.lon *= k; this.vel.lat *= k
+      if (this.vel[0] || this.vel[1]) {
+        this.spin(this.vel[0] * dt, this.vel[1] * dt)
+        const k = Math.exp(-dt / GLIDE_MS)
+        this.vel = [this.vel[0] * k, this.vel[1] * k]
         // Stop once it moves under a tenth of a pixel per frame.
-        if (Math.hypot(this.vel.lon, this.vel.lat) * 16 * RAD * this.frame.r * this.zoom < 0.1) this.vel = { lon: 0, lat: 0 }
+        if (Math.hypot(...this.vel) * 16 * this.frame.r * this.zoom < 0.1) this.vel = [0, 0]
         busy = true
+      }
+      // Small tilts ease back to north-up. Past the poles it stays however you left it.
+      const lean = this.leanNow()
+      if (Math.abs(lean) > 0.004 && Math.abs(lean) < 0.7 && Math.abs(this.m[5]) < 0.95) {
+        this.m = tidy(mul(turn(0, 0, lean * (1 - Math.exp(-dt / 260))), this.m)); busy = true
       }
       const target = clamp(this.wheelTo || this.zoom, 1, MAX_ZOOM)
       if (Math.abs(target - this.zoom) > 0.001) { this.zoom += (target - this.zoom) * (1 - Math.exp(-dt / 90)); busy = true } else { this.zoom = target; this.wheelTo = 0 }
@@ -263,7 +315,12 @@ export class Globe {
     return busy
   }
 
+  private spin(x: number, y: number) { this.m = tidy(mul(turn(x, y, 0), this.m)) }
+  private leanNow() { return Math.atan2(this.m[3], this.m[4]) }
+
   draw() {
+    const lean = Math.round(this.leanNow() / RAD)
+    if (lean !== this.lean) { this.lean = lean; this.onLean(lean) }
     const { gl, theme: t, dpr } = this
     if (!t || gl.isContextLost()) return
     const R = this.frame.r * this.zoom * dpr, mid = [this.frame.x * dpr, this.h - this.frame.y * dpr]
@@ -340,7 +397,8 @@ export class Globe {
 
   // ---- touch ----
   private touches = new Map<number, { x: number; y: number }>()
-  private trail: { t: number; lon: number; lat: number }[] = []
+  private trail: { t: number; x: number; y: number }[] = []
+  private path = [0, 0]
   private travel = 0; private startT = 0; private pinched = false
 
   private listen() {
@@ -354,10 +412,10 @@ export class Globe {
       try { c.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
       if (!this.touches.size) {
         // Touching a spinning globe catches it, and that touch isn't a tap.
-        this.travel = Math.hypot(this.vel.lon, this.vel.lat) > 0.01 || this.fly ? 99 : 0
+        this.travel = Math.hypot(...this.vel) > 0.0002 || this.fly ? 99 : 0
         this.startT = e.timeStamp; this.pinched = false; this.trail = []
       } else this.pinched = true
-      this.fly = null; this.vel = { lon: 0, lat: 0 }; this.wheelTo = 0
+      this.fly = null; this.vel = [0, 0]; this.wheelTo = 0
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
       this.wake()
     })
@@ -367,13 +425,13 @@ export class Globe {
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
       const b = centre()
       if (a.gap && b.gap) this.zoom = clamp(this.zoom * (b.gap / a.gap), 0.85, MAX_ZOOM * 1.1)
-      const k = 1 / (this.frame.r * this.zoom * RAD)
-      const dx = b.x - a.x, dy = b.y - a.y
+      const R = this.frame.r * this.zoom, dx = b.x - a.x, dy = b.y - a.y
       this.travel += Math.hypot(dx, dy)
-      this.lon -= (dx * k) / Math.max(0.4, Math.cos(this.lat * RAD))
-      this.lat = clamp(this.lat + dy * k, -MAX_LAT, MAX_LAT)
-      this.trail.push({ t: e.timeStamp, lon: this.lon, lat: this.lat })
-      while (this.trail.length > 2 && e.timeStamp - this.trail[0].t > 90) this.trail.shift()
+      this.spin(dy / R, dx / R)
+      this.path = [this.path[0] + dy / R, this.path[1] + dx / R]
+      this.trail.push({ t: e.timeStamp, x: this.path[0], y: this.path[1] })
+      // Only the last moment counts, so the globe leaves your finger at your finger's speed.
+      while (this.trail.length > 2 && e.timeStamp - this.trail[0].t > 60) this.trail.shift()
       this.wake()
     })
     const end = (e: PointerEvent) => {
@@ -386,9 +444,9 @@ export class Globe {
         if (ll) this.tap = toSphere(...ll)
         this.onTap(this.pick(e.clientX, e.clientY))
       } else if (a && z && z.t > a.t && e.timeStamp - z.t < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const dt = Math.max(16, z.t - a.t), v = { lon: (z.lon - a.lon) / dt, lat: (z.lat - a.lat) / dt }
-        const f = Math.min(1, 0.45 / Math.max(1e-9, Math.hypot(v.lon, v.lat)))
-        this.vel = { lon: v.lon * f, lat: v.lat * f }
+        const dt = Math.max(8, z.t - a.t), v = [((z.x - a.x) / dt) * CARRY, ((z.y - a.y) / dt) * CARRY]
+        const f = Math.min(1, MAX_SPIN / Math.max(1e-9, Math.hypot(...v)))
+        this.vel = [v[0] * f, v[1] * f]
       }
     }
     on('pointerup', end); on('pointercancel', end)
