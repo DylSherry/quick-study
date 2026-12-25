@@ -13,7 +13,7 @@
   // svelte-ignore state_referenced_locally
   let sel = $state(country ? (indexOf.get(country) ?? -1) : -1)
   const p = $derived(sel >= 0 ? places[sel] : null)
-  const status = $derived(p?.id ? { new: 'Not learned yet', lost: 'Not learned yet', fading: 'Fading', known: 'You know this' }[placeState(progress.data, 'geography', ['flags', 'capitals', 'find'], p.id, Date.now())] : '')
+  const status = $derived(p?.id ? { new: 'Not learned yet', lost: 'Not learned yet', learning: 'On the way', fading: 'Fading', known: 'You know this' }[placeState(progress.data, 'geography', ['flags', 'capitals', 'find'], p.id, Date.now())] : '')
 
   $effect(() => {
     if (stage.status !== 'ready' || !globe) return

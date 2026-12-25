@@ -1,61 +1,41 @@
-// Mastery model: strength (0..1) decays exponentially with time since last seen.
-// Pure TS, no UI imports — portable to other languages.
+// Spaced repetition, kept small. A country is learned by getting it right on different days,
+// and each well-timed review makes the next gap longer. Pure TS, no UI imports.
+import { dayKey } from './days'
 
 export type ItemProgress = {
-  strength: number
-  stabilityDays: number
-  lastSeen: number
+  /** Separate days answered right, minus slips. 0 = not learned, 1 = started, 2+ = known. */
+  days: number
+  /** Days a known item stays fresh before it starts to fade. */
+  gap: number
+  last: number
+  lastRight: number
   seen: number
-  correct: number
+  right: number
 }
 
-export const MASTERY_CONFIG = {
-  initialStabilityDays: 4, // a country you got right once starts fading after about two days
-  growth: 2.0,
-  wrongPenalty: 0.5,
-  correctGain: 0.5,
-}
+export const NEW_ITEM: ItemProgress = { days: 0, gap: 1, last: 0, lastRight: 0, seen: 0, right: 0 }
 
-const DAY = 86_400_000
+const HOUR = 3_600_000, DAY = 24 * HOUR
+export const FIRST_GAP = 3
+export const MAX_GAP = 180
+/** A review at the right moment makes the gap this many times longer. */
+const GROWTH = 2.3
 
-export const NEW_ITEM: ItemProgress = {
-  strength: 0,
-  stabilityDays: MASTERY_CONFIG.initialStabilityDays,
-  lastSeen: 0,
-  seen: 0,
-  correct: 0,
-}
-
-export function currentMastery(p: ItemProgress, now: number): number {
-  if (p.seen === 0) return 0
-  const elapsedDays = Math.max(0, now - p.lastSeen) / DAY
-  const m = p.strength * Math.exp(-elapsedDays / Math.max(p.stabilityDays, 0.01))
-  return Number.isFinite(m) ? Math.min(1, Math.max(0, m)) : 0
-}
+/** Far enough from the last right answer to prove memory: another day, and not just past midnight. */
+export const isNewDay = (p: ItemProgress, now: number) => dayKey(new Date(now)) !== dayKey(new Date(p.lastRight)) && now - p.lastRight >= 4 * HOUR
 
 export function recordAnswer(p: ItemProgress, correct: boolean, now: number): ItemProgress {
-  const c = MASTERY_CONFIG
-  // Start from the decayed value, so revising a faded item rebuilds it.
-  const base = currentMastery(p, now)
-  if (correct) {
-    return {
-      strength: Math.min(1, base + (1 - base) * c.correctGain),
-      stabilityDays: p.seen === 0 ? c.initialStabilityDays : p.stabilityDays * c.growth,
-      lastSeen: now,
-      seen: p.seen + 1,
-      correct: p.correct + 1,
-    }
+  const seen = p.seen + 1
+  if (!correct) {
+    // One slip costs a step, not everything. lastRight moves so a same-day fix can't undo it.
+    const days = Math.max(0, Math.min(p.days, 2) - 1)
+    return { ...p, seen, days, gap: days ? Math.max(FIRST_GAP, p.gap * 0.4) : 1, last: now, lastRight: now }
   }
-  return {
-    strength: Math.max(0, base * c.wrongPenalty),
-    stabilityDays: Math.max(c.initialStabilityDays, p.stabilityDays / 2),
-    lastSeen: now,
-    seen: p.seen + 1,
-    correct: p.correct,
-  }
-}
-
-export function averageMastery(ps: ItemProgress[], now: number): number {
-  if (ps.length === 0) return 0
-  return ps.reduce((s, p) => s + currentMastery(p, now), 0) / ps.length
+  const next = { ...p, seen, right: p.right + 1, last: now }
+  if (p.days === 0) return { ...next, days: 1, gap: 1, lastRight: now }
+  if (!isNewDay(p, now)) return next
+  // Reviewing early proves less, so it stretches the gap less.
+  const timing = Math.min(1, (now - p.lastRight) / DAY / p.gap)
+  const gap = p.days === 1 ? Math.max(FIRST_GAP, p.gap) : Math.min(MAX_GAP, p.gap * (1 + (GROWTH - 1) * timing))
+  return { ...next, days: p.days + 1, gap, lastRight: now }
 }

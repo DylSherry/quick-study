@@ -1,31 +1,56 @@
-import { itemState, placeState } from './knowledge'
+import { isDue, itemState, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
 import type { Item } from './questions'
 
-export type Ask = { item: Item; modeId: string }
-type Opts = { items: Item[]; topic: string; modes: string[]; progress: ProgressMap; now: number; n: number; rng: () => number; refresh?: boolean }
+/** retry: which repeat this is. first: where the question was first asked. */
+export type Ask = { item: Item; modeId: string; retry?: number; first?: number }
+type Opts = { items: Item[]; topic: string; modes: string[]; progress: ProgressMap; now: number; n: number; rng: () => number }
 
-/** At most this many revision questions in a normal round, so there is always something new. */
-const MAX_OLD = 6
+/** At most this many revision questions in a round, so there is always something new. */
+const MAX_OLD = { round: 6, today: 7 }
 
-export function buildRound({ items, topic, modes, progress, now, n, rng, refresh }: Opts): Ask[] {
-  const state = (id: string, m: string) => itemState(progress[`${topic}/${m}/${id}`], now)
-  const mix = <T>(a: T[]) => a.map((v) => [rng(), v] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1])
-  if (refresh) {
-    return mix(items.filter((i) => placeState(progress, topic, modes, i.id, now) === 'fading'))
-      .slice(0, n)
-      .map((item) => ({ item, modeId: mix(modes.filter((m) => state(item.id, m) === 'fading'))[0] }))
-  }
-  const old: Ask[] = [], fresh: Ask[] = [], known: Ask[] = []
+const mixer = (rng: () => number) => <T>(a: T[]) => a.map((v) => [rng(), v] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1])
+
+function sort({ items, topic, modes, progress, now, rng }: Opts) {
+  const mix = mixer(rng), at = (id: string, m: string) => progress[`${topic}/${m}/${id}`]
+  const old: (Ask & { u: number })[] = [], fresh: Ask[] = [], rest: Ask[] = []
   for (const item of mix(items)) {
     const ms = mix(modes)
-    const due = ms.find((m) => ['fading', 'lost'].includes(state(item.id, m)))
-    const unseen = ms.find((m) => state(item.id, m) === 'new')
-    if (due) old.push({ item, modeId: due })
+    const due = ms.filter((m) => isDue(at(item.id, m), now)).sort((a, b) => urgency(at(item.id, b), now) - urgency(at(item.id, a), now))[0]
+    const unseen = ms.find((m) => itemState(at(item.id, m), now) === 'new')
+    if (due) old.push({ item, modeId: due, u: urgency(at(item.id, due), now) })
     else if (unseen) fresh.push({ item, modeId: unseen })
-    else known.push({ item, modeId: ms[0] })
+    else rest.push({ item, modeId: ms[0] })
   }
-  const first = old.slice(0, Math.max(MAX_OLD, n - fresh.length))
-  const pick = [...first, ...fresh.slice(0, Math.max(0, n - first.length))]
-  return mix([...pick, ...known].slice(0, n))
+  return { mix, old, fresh, rest }
+}
+const fill = (n: number, max: number, old: Ask[], fresh: Ask[], rest: Ask[]): Ask[] => {
+  const first = old.slice(0, Math.max(max, n - fresh.length))
+  return [...first, ...fresh, ...rest].slice(0, n).map(({ item, modeId }) => ({ item, modeId }))
+}
+
+/** A round the player picked: one region, one mode or a mix. */
+export function buildRound(o: Opts): Ask[] {
+  const { mix, old, fresh, rest } = sort(o)
+  return mix(fill(o.n, MAX_OLD.round, old, fresh, rest))
+}
+
+/** Today's ten: what is closest to being forgotten, plus a few new ones from one region. */
+export function todayRound(o: Opts & { region: string }): Ask[] {
+  const { mix, old, fresh, rest } = sort(o)
+  old.sort((a, b) => b.u - a.u)
+  // Meet a country in one mode before adding the others, and stay in one part of the world.
+  const met = (a: Ask) => o.modes.some((m) => o.progress[`${o.topic}/${m}/${a.item.id}`])
+  const rank = (a: Ask) => (met(a) ? 2 : 0) + (a.item.group === o.region ? 0 : 1)
+  fresh.sort((a, b) => rank(a) - rank(b))
+  return mix(fill(o.n, MAX_OLD.today, old, fresh, rest))
+}
+
+/** Put a missed question back in a few turns later, twice at most. */
+export function requeue(asks: Ask[], at: number): Ask[] {
+  const a = asks[at], retry = (a.retry ?? 0) + 1
+  if (retry > 2) return asks
+  const out = asks.slice()
+  out.splice(Math.min(at + 4, asks.length), 0, { item: a.item, modeId: a.modeId, retry, first: a.first ?? at })
+  return out
 }

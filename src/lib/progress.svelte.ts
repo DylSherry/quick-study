@@ -1,27 +1,44 @@
+import { combine, pack, unpack } from '../core/backup'
 import { dayKey } from '../core/days'
 import { loadProgress, saveProgress, type ProgressMap } from '../core/progressStore'
 import { recordAnswer, NEW_ITEM } from '../core/mastery'
 
 export const progress: { data: ProgressMap } = $state({ data: loadProgress(localStorage) })
 
-export const keyFor = (topic: string, modeId: string) => (itemId: string) => `${topic}/${modeId}/${itemId}`
+const get = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const put = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage full */ } }
 
-const DAYS_KEY = 'study.days.v1'
+const DAYS_KEY = 'study.days.v1', TODAY_KEY = 'study.today.v1', BACKUP_KEY = 'study.backup.v1'
 function loadDays(): string[] {
   let saved: unknown = []
-  try { saved = JSON.parse(localStorage.getItem(DAYS_KEY) ?? '[]') } catch { /* start fresh */ }
+  try { saved = JSON.parse(get(DAYS_KEY) ?? '[]') } catch { /* start fresh */ }
   // Older versions didn't log days, so fill in what the answers themselves show.
-  const seen = Object.values(progress.data).filter((p) => p.lastSeen > 0).map((p) => dayKey(new Date(p.lastSeen)))
+  const seen = Object.values(progress.data).filter((p) => p.last > 0).map((p) => dayKey(new Date(p.last)))
   return [...new Set([...(Array.isArray(saved) ? saved.filter((d) => typeof d === 'string') : []), ...seen])].sort().slice(-400)
 }
-export const days: { list: string[] } = $state({ list: loadDays() })
+export const days: { list: string[]; tenDone: string; backup: string } = $state({ list: loadDays(), tenDone: get(TODAY_KEY) ?? '', backup: get(BACKUP_KEY) ?? '' })
+
+const store = () => { saveProgress(localStorage, $state.snapshot(progress.data)); put(DAYS_KEY, JSON.stringify(days.list)) }
 
 export function answer(key: string, correct: boolean) {
   progress.data[key] = recordAnswer(progress.data[key] ?? NEW_ITEM, correct, Date.now())
-  saveProgress(localStorage, $state.snapshot(progress.data))
   const today = dayKey(new Date())
-  if (!days.list.includes(today)) {
-    days.list.push(today)
-    try { localStorage.setItem(DAYS_KEY, JSON.stringify(days.list)) } catch { /* storage full */ }
-  }
+  if (!days.list.includes(today)) days.list.push(today)
+  store()
+}
+
+export const finishToday = () => { days.tenDone = dayKey(new Date()); put(TODAY_KEY, days.tenDone) }
+
+export function downloadBackup() {
+  const now = new Date(), url = URL.createObjectURL(new Blob([pack({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list) }, now)], { type: 'application/json' }))
+  const a = Object.assign(document.createElement('a'), { href: url, download: `quick-study-backup-${dayKey(now)}.json` })
+  document.body.append(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  days.backup = dayKey(now); put(BACKUP_KEY, days.backup)
+}
+
+export async function restoreBackup(file: File) {
+  const s = combine({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list) }, unpack(await file.text()))
+  progress.data = s.progress; days.list = s.days
+  store()
 }

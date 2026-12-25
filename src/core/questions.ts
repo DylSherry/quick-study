@@ -1,5 +1,3 @@
-import { currentMastery, NEW_ITEM, type ItemProgress } from './mastery'
-
 export type Item = { id: string; group: string; [field: string]: unknown }
 export type ChoiceQuestion = { itemId: string; prompt: string; options: string[]; answerIndex: number }
 
@@ -22,23 +20,6 @@ function shuffle<T>(arr: T[], rng: () => number): T[] {
     ;[a[i], a[j]] = [a[j], a[i]]
   }
   return a
-}
-
-/** Weakest / most-faded items first, with a little jitter so rounds vary. */
-export function pickRoundItems(
-  items: Item[],
-  progress: Record<string, ItemProgress>,
-  keyFor: (id: string) => string,
-  n: number,
-  now: number,
-  rng: () => number,
-): Item[] {
-  const scored = items.map((item) => ({
-    item,
-    w: 1 - currentMastery(progress[keyFor(item.id)] ?? NEW_ITEM, now) + rng() * 0.05,
-  }))
-  scored.sort((a, b) => b.w - a.w)
-  return shuffle(scored.slice(0, n).map((s) => s.item), rng)
 }
 
 export function makeChoiceQuestion(

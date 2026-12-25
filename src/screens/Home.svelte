@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { stage, globe, dress, gained, places, indexOf, QUIZ_IDS, worldColour } from '../lib/stage.svelte'
-  import { progress } from '../lib/progress.svelte'
+  import { stage, globe, dress, gained, places, indexOf, nextRegion, QUIZ_IDS, WORLD_MODES, worldColour } from '../lib/stage.svelte'
+  import { progress, days } from '../lib/progress.svelte'
+  import { dayKey } from '../core/days'
+  import { todayRound } from '../core/round'
+  import type { Item } from '../core/questions'
   import { tally } from '../core/knowledge'
-  import { HUES, hue } from '../globe/palette'
   import { go, roundLink } from '../lib/router.svelte'
   import TopBar from '../lib/TopBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
@@ -11,20 +13,15 @@
   import Week from '../lib/Week.svelte'
   import Nav from '../lib/Nav.svelte'
 
-  const M = ['flags', 'capitals', 'find']
-  const all = $derived(tally(progress.data, 'geography', M, QUIZ_IDS, Date.now()))
-  const name = (id: string) => places[indexOf.get(id)!].name
-  // Two names if they fit on a narrow phone, otherwise one, so the line is never cut off.
-  const fading = $derived.by(() => {
-    const ids = all.fading, list = (k: number) => `${ids.slice(0, k).map(name).join(', ')} and ${ids.length - k} more`
-    if (ids.length < 3) { const s = ids.map(name).join(' and '); return s.length <= 23 || ids.length < 2 ? s : `${name(ids[0])} and 1 more` }
-    return list(2).length <= 23 ? list(2) : list(1)
+  const now = Date.now()
+  const all = $derived(tally(progress.data, 'geography', WORLD_MODES, QUIZ_IDS, now))
+  const done = $derived(days.tenDone === dayKey(new Date()))
+  // What today's ten will hold, so the card can say so before you start.
+  const plan = $derived.by(() => {
+    const r = todayRound({ items: places.filter((p) => p.id) as unknown as Item[], topic: 'geography', modes: WORLD_MODES, progress: progress.data, now, n: 10, rng: () => 0.5, region: nextRegion() })
+    const old = r.filter((a) => WORLD_MODES.some((m) => progress.data[`geography/${m}/${a.item.id}`])).length
+    return old === 0 ? `New countries in ${nextRegion()}` : old === r.length ? `${old} to revise` : `${old} to revise, ${r.length - old} new`
   })
-  // With nothing fading, point at the continent closest to finished.
-  const next = $derived(Object.keys(HUES).map((g) => {
-    const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', M, ids, Date.now())
-    return { g, have: t.have, total: ids.length }
-  }).filter((c) => c.have < c.total).sort((a, b) => b.have / b.total - a.have / a.total)[0])
 
   let timers: ReturnType<typeof setTimeout>[] = []
   $effect(() => {
@@ -46,23 +43,15 @@
 <section class="screen over">
   <TopBar at="world" />
   <div class="count">
-    <div><h1>Your world</h1><p class="muted">countries you know right now</p></div>
+    <div><h1>Your world</h1><p class="muted">{all.coming ? `${all.coming} more on the way` : 'countries you know'}</p></div>
     <p class="n"><b>{all.have}</b><span class="muted">/ {QUIZ_IDS.length}</span></p>
   </div>
   <GlobeSlot />
-  {#if all.fading.length}
-    <a class="card go" href={roundLink('geography', 'refresh')}>
-      <Ring value={all.fading.length / Math.max(1, all.have)} color="var(--amber)" track="var(--amber-track)" text={String(all.fading.length)} />
-      <span class="t"><b>{all.fading.length === 1 ? '1 country is' : `${all.fading.length} countries are`} fading</b><span class="muted">{fading}</span></span>
-      <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-    </a>
-  {:else if next}
-    <a class="card go" href={roundLink('geography', 'mix', next.g)}>
-      <Ring value={next.have / next.total} color={hue(next.g)} track="var(--track)" text={String(next.have)} />
-      <span class="t"><b>{next.have ? 'Keep filling' : 'Start with'} {next.g}</b><span class="muted">{next.total - next.have} countries to go</span></span>
-      <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-    </a>
-  {/if}
+  <a class="card go" href={roundLink('geography', 'today')}>
+    <Ring value={done ? 1 : 0} color="var(--good)" track={done ? 'var(--good-track)' : 'var(--accent-track)'} text={done ? '' : '10'} tick={done} />
+    <span class="t"><b>{done ? 'Done for today' : "Today's 10"}</b><span class="muted">{done ? 'Another 10 if you like' : plan}</span></span>
+    <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+  </a>
   <div class="wk"><Week /></div>
   <Nav at="home" />
 </section>

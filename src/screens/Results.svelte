@@ -1,11 +1,21 @@
 <script lang="ts">
   import Flag from '../lib/Flag.svelte'
   import type { Won } from './Round.svelte'
-  export type Miss = { title: string; image: string | null; given: string }
-  let { score, total, misses, won, back, unit, onAgain, onDone }: { score: number; total: number; misses: Miss[]; won: Won[]; back: number; unit: string; onAgain: (() => void) | null; onDone: () => void } = $props()
+  export type Miss = { title: string; image: string | null; given: string; fixed?: boolean }
+  let { score, total, misses, won, learned, back, unit, again = 'Play again', onAgain, onDone }: { score: number; total: number; misses: Miss[]; won: Won[]; learned: Won[]; again?: string; back: number; unit: string; onAgain: () => void; onDone: () => void } = $props()
   const N = 60
   const tick = (i: number) => { const a = ((i + 0.5) / N) * 2 * Math.PI, f = (r: number) => `${110 + Math.sin(a) * r} ${110 - Math.cos(a) * r}`; return `M${f(88)}L${f(101)}` }
+  const one = (n: number) => (n === 1 ? unit.replace(/ies$/, 'y').replace(/s$/, '') : unit)
+  const count = (n: number) => `${n} ${one(n)}`
 </script>
+
+{#snippet group(title: string, list: Won[], note: string)}
+  <div class="card">
+    <h2>{title}</h2>
+    <div class="won">{#each list as w (w.id)}<span>{#if w.image}<Flag src={w.image} class="w" />{/if}{w.name}</span>{/each}</div>
+    {#if note}<p class="muted">{note}</p>{/if}
+  </div>
+{/snippet}
 
 <div class="dial">
   <svg viewBox="0 0 220 220" stroke-width="5" stroke-linecap="round" aria-hidden="true">{#each { length: N } as _, i}<path d={tick(i)} class={{ on: i < Math.round((score / total) * N) }} style="animation-delay:{i * 9}ms" />{/each}</svg>
@@ -13,26 +23,22 @@
 </div>
 
 <div class="list">
-  {#if won.length}
-    <div class="card">
-      <h2>{won.length} new {won.length === 1 ? unit.replace(/ies$/, 'y').replace(/s$/, '') : unit}</h2>
-      <div class="won">{#each won as w (w.id)}<span>{#if w.image}<Flag src={w.image} class="w" />{/if}{w.name}</span>{/each}</div>
-      {#if back}<p class="muted">Plus {back} brought back from fading</p>{/if}
-    </div>
-  {:else if back}<div class="card"><h2>{back} brought back from fading</h2></div>{/if}
+  {#if learned.length}{@render group(`${count(learned.length)} learned`, learned, '')}{/if}
+  {#if won.length}{@render group(`${won.length} new ${one(won.length)}`, won, `Get ${won.length === 1 ? 'it' : 'them'} right again tomorrow to keep ${won.length === 1 ? 'it' : 'them'}.`)}{/if}
+  {#if back}<div class="card"><h2>{count(back)} refreshed</h2></div>{/if}
   {#if misses.length}
     <div class="card">
       <h2 class="muted">Worth another look</h2>
       {#each misses as m}
-        <div class="miss">{#if m.image}<Flag src={m.image} class="m" />{/if}<div><b>{m.title}</b><span class="muted">{m.given}</span></div></div>
+        <div class="miss">{#if m.image}<Flag src={m.image} class="m" />{/if}<div><b>{m.title}</b><span class="muted">{m.given}{m.fixed ? ', then got it' : ''}</span></div></div>
       {/each}
     </div>
   {/if}
 </div>
 
 <div class="acts">
-  <button class={['big', { primary: !onAgain }]} onclick={onDone}>Done</button>
-  {#if onAgain}<button class="big primary" onclick={onAgain}>Play again</button>{/if}
+  <button class="big" onclick={onDone}>Done</button>
+  <button class="big primary" onclick={onAgain}>{again}</button>
 </div>
 
 <style>

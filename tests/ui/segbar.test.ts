@@ -2,10 +2,10 @@ import { test, expect } from 'vitest'
 import { render } from '@testing-library/svelte'
 import SegBar from '../../src/lib/SegBar.svelte'
 
-test('SegBar shows right/wrong per answered question, current, and remaining', () => {
-  const { container } = render(SegBar, { props: { results: [true, false, true], total: 10 } })
-  const segs = [...container.querySelectorAll('.segbar > span')].map((s) => s.className.replace(/svelte-\S+/, '').trim())
-  expect(segs).toHaveLength(10)
-  expect(segs.slice(0, 4)).toEqual(['good', 'bad', 'good', 'now'])
-  expect(segs.slice(4).every((c) => c === '')).toBe(true)
+const segs = (props: any) => [...render(SegBar, { props }).container.querySelectorAll('.segbar > span')].map((s) => s.className.replace(/svelte-\S+/, '').trim())
+test('shows right, wrong, fixed, the current question and what is left', () => {
+  expect(segs({ results: ['good', 'bad', 'fixed'], total: 6 })).toEqual(['good', 'bad', 'fixed', 'now', '', ''])
+})
+test('no current marker while a missed question is being repeated', () => {
+  expect(segs({ results: ['good', 'bad'], total: 4, asking: false })).toEqual(['good', 'bad', '', ''])
 })

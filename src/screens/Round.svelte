@@ -5,16 +5,16 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { getTopic, quizModes, type LoadedTopic } from '../lib/topicStore'
-  import { stage, globe, dress, gained, places, indexOf, viewGroup } from '../lib/stage.svelte'
-  import { progress, answer } from '../lib/progress.svelte'
+  import { stage, globe, dress, gained, places, indexOf, nextRegion, viewGroup } from '../lib/stage.svelte'
+  import { progress, answer, finishToday } from '../lib/progress.svelte'
   import { settings } from '../lib/settings.svelte'
   import { asset } from '../lib/asset'
   import { go } from '../lib/router.svelte'
   import { HUES } from '../globe/palette'
   import { placeState } from '../core/knowledge'
-  import { buildRound, type Ask } from '../core/round'
+  import { buildRound, todayRound, requeue, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
-  import SegBar from '../lib/SegBar.svelte'
+  import SegBar, { type Mark } from '../lib/SegBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Flag from '../lib/Flag.svelte'
   import Results, { type Miss } from './Results.svelte'
@@ -30,9 +30,10 @@
   let picked = $state(-1)
   let told = $state<{ ok: boolean; text: string } | null>(null)
   let toldAt = 0
-  let results = $state<boolean[]>([])
-  let misses = $state<Miss[]>([])
+  let results = $state<Mark[]>([])
+  let misses = $state<(Miss & { slot: number })[]>([])
   let won = $state<Won[]>([])
+  let learned = $state<Won[]>([])
   let back = $state(0)
   let over = $state(false)
   let left = $state(LIMIT)
@@ -40,6 +41,9 @@
 
   const ask = $derived(asks[at] as Ask | undefined)
   const cfg = $derived(t?.manifest.modes.find((m) => m.id === ask?.modeId))
+  const today = $derived(mode === 'today' || mode === 'refresh')
+  const total = $derived(asks.filter((a) => !a.retry).length)
+  const slotOf = (i: number) => asks.slice(0, i + 1).filter((a) => !a.retry).length - 1
   const finding = $derived(cfg?.mode === 'globe-find' && !over)
   const home = $derived(topic === 'birds' ? '#/birds' : '#/')
   const unit = $derived(topic === 'birds' ? 'birds' : 'countries')
@@ -53,9 +57,10 @@
     clearTimeout(wait)
     const all = modeIds(t).filter((m) => m !== 'find' || canFind()), one = all.includes(mode)
     const items = group ? t.items.filter((i) => i.group === group) : t.items
-    asks = buildRound({ items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random, refresh: mode === 'refresh' })
-    at = 0; results = []; misses = []; won = []; back = 0; over = false
-    if (!asks.length) { problem = mode === 'refresh' ? 'Nothing is fading right now.' : 'This round has no questions.'; return }
+    const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
+    asks = today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
+    at = 0; results = []; misses = []; won = []; learned = []; back = 0; over = false
+    if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
     for (const a of asks) { const p = pic(a.item); if (p) new Image().src = asset(p) }
     ready()
@@ -75,19 +80,24 @@
     clearInterval(clock)
     const { item, modeId } = ask, ms = modeIds(t), name = String(item.name), now = Date.now()
     const before = placeState(progress.data, topic, ms, item.id, now)
-    const seen = ms.some((m) => progress.data[`${topic}/${m}/${item.id}`]?.correct)
+    const seen = ms.some((m) => progress.data[`${topic}/${m}/${item.id}`]?.right)
     answer(`${topic}/${modeId}/${item.id}`, ok)
-    results.push(ok)
+    const after = placeState(progress.data, topic, ms, item.id, now)
+    const slot = slotOf(ask.first ?? at)
+    if (!ask.retry) results.push(ok ? 'good' : 'bad')
+    else if (ok) { results[slot] = 'fixed'; const m = misses.find((x) => x.slot === slot); if (m) m.fixed = true }
+    if (!ok) asks = requeue(asks, at)
     // Only say something when the buttons or globe don't already show it.
     let text = ''
     if (ok) {
-      const isNew = before === 'new' || before === 'lost'
-      if (isNew) { won.push({ id: item.id, name, image: pic(item) }); if (!seen) text = topic === 'birds' ? 'New bird' : 'New country' }
-      else if (before === 'fading') back++
-      if (topic === 'geography' && before !== 'known') gained.push(item.id)
+      const w = { id: item.id, name, image: pic(item) }
+      if (after === 'known' && before === 'fading') back++
+      else if (after === 'known' && before !== 'known') { learned.push(w); text = 'Learned' }
+      else if (!seen) { if (!ask.retry) won.push(w); text = topic === 'birds' ? 'New bird' : 'New country' }
+      if (topic === 'geography' && after !== before && !gained.includes(item.id)) gained.push(item.id)
     } else {
       text = given === 'Out of time' ? given : finding ? `That was ${given}` : ''
-      misses.push({ title: cfg?.answer === 'capital' ? `${name}: ${item.capital}` : name, image: pic(item), given: given === 'Out of time' ? given : `You said ${given}` })
+      if (!ask.retry) misses.push({ slot, title: cfg?.answer === 'capital' ? `${name}: ${item.capital}` : name, image: pic(item), given: given === 'Out of time' ? given : `You said ${given}` })
     }
     told = { ok, text }
     toldAt = Date.now()
@@ -104,7 +114,7 @@
   function next() {
     clearTimeout(wait)
     if (!told) return
-    if (at + 1 >= asks.length) { over = true; return }
+    if (at + 1 >= asks.length) { over = true; if (today && topic === 'geography') finishToday(); return }
     at++
     ready()
   }
@@ -142,11 +152,11 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what"><b>{mode === 'refresh' ? 'Refresh' : mode === 'mix' ? 'Mix' : label}</b><span class="muted">{group ?? (topic === 'birds' ? 'All birds' : 'Whole world')}</span></div>
+    <div class="what"><b>{today ? "Today's 10" : mode === 'mix' ? 'Mix' : label}</b>{#if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : 'Whole world')}</span>{/if}</div>
     {#if settings.timer && !over}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
-    <span class="muted of"><b>{Math.min(at + 1, asks.length)}</b> / {asks.length}</span>
+    <span class="muted of"><b>{slotOf(ask?.first ?? at) + 1}</b> / {total}</span>
   </div>
-  <SegBar {results} total={asks.length} />
+  <SegBar {results} {total} asking={!ask?.retry} />
 {/snippet}
 
 {#snippet verdict()}
@@ -163,7 +173,7 @@
   {:else if t && ask}
     {#if over}
       {@render head()}
-      <Results score={results.filter(Boolean).length} total={results.length} {misses} {won} {back} {unit} onAgain={mode === 'refresh' ? null : start} onDone={() => go(home)} />
+      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {learned} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
     {:else if finding}
       <div class="card tight">{@render head()}</div>
       <GlobeSlot />
@@ -193,6 +203,7 @@
 <style>
   .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 15px; }
   .what b { font-size: 18px; }
+  .again { color: var(--accent); font-weight: 600; }
   .of { font-size: 17px; font-variant-numeric: tabular-nums; }
   .of b { font-size: 22px; color: var(--text); }
   .time { font-weight: 700; font-variant-numeric: tabular-nums; background: var(--soft); border-radius: 99px; padding: 6px 11px; }

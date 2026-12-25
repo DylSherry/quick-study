@@ -1,22 +1,37 @@
-import type { ItemProgress } from './mastery'
+import { isNewDay, type ItemProgress } from './mastery'
 import type { ProgressMap } from './progressStore'
 
-/** new: never answered. known: fresh. fading: still yours, needs a refresh. lost: gone, or last answered wrong. */
-export type State = 'new' | 'known' | 'fading' | 'lost'
+/**
+ * new: never answered. lost: missed, or forgotten. learning: right on one day so far.
+ * known: right on two or more days. fading: known, but due a refresh.
+ */
+export type State = 'new' | 'lost' | 'learning' | 'fading' | 'known'
 
-/** How much is remembered (1 = just seen) when a known item starts to fade, and when it is lost. */
-export const FADE_AT = 0.6
-export const LOST_AT = 0.1
 const DAY = 86_400_000
+/** How long before an unrevised item is lost, in gaps (known) or days (just started). */
+const LOST_GAPS = 4.5
+const LOST_START = 10
+
+const age = (p: ItemProgress, now: number) => Math.max(0, now - p.last) / DAY
+const lostAfter = (p: ItemProgress) => (p.days === 1 ? LOST_START : p.gap * LOST_GAPS)
 
 export function itemState(p: ItemProgress | undefined, now: number): State {
   if (!p || p.seen === 0) return 'new'
-  if (p.strength < 0.5) return 'lost'
-  const kept = Math.exp(-Math.max(0, now - p.lastSeen) / DAY / Math.max(p.stabilityDays, 0.01))
-  return kept >= FADE_AT ? 'known' : kept >= LOST_AT ? 'fading' : 'lost'
+  if (p.days === 0 || age(p, now) > lostAfter(p)) return 'lost'
+  if (p.days === 1) return 'learning'
+  return age(p, now) >= p.gap ? 'fading' : 'known'
 }
 
-const RANK: Record<State, number> = { new: 0, lost: 1, fading: 2, known: 3 }
+/** Would answering this now do any good? */
+export function isDue(p: ItemProgress | undefined, now: number): boolean {
+  const s = itemState(p, now)
+  return s === 'fading' || s === 'lost' || (s === 'learning' && isNewDay(p!, now))
+}
+
+/** 0..1+: how close a learned item is to being lost. */
+export const urgency = (p: ItemProgress, now: number) => (p.days === 0 ? 0.5 : age(p, now) / lostAfter(p))
+
+const RANK: Record<State, number> = { new: 0, lost: 1, learning: 2, fading: 3, known: 4 }
 
 export function placeState(progress: ProgressMap, topic: string, modes: string[], id: string, now: number): State {
   let best: State = 'new'
@@ -27,13 +42,14 @@ export function placeState(progress: ProgressMap, topic: string, modes: string[]
   return best
 }
 
-export function tally(progress: ProgressMap, topic: string, modes: string[], ids: string[], now: number): { have: number; fading: string[] } {
-  let have = 0
-  const fading: string[] = []
+export type Tally = { have: number; coming: number; fading: string[] }
+export function tally(progress: ProgressMap, topic: string, modes: string[], ids: string[], now: number): Tally {
+  const t: Tally = { have: 0, coming: 0, fading: [] }
   for (const id of ids) {
     const s = placeState(progress, topic, modes, id, now)
-    if (s === 'known' || s === 'fading') have++
-    if (s === 'fading') fading.push(id)
+    if (s === 'known' || s === 'fading') t.have++
+    if (s === 'learning') t.coming++
+    if (s === 'fading') t.fading.push(id)
   }
-  return { have, fading }
+  return t
 }

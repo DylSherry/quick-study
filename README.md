@@ -7,6 +7,6 @@ Fast, offline study game: countries (globe, flags, capitals) and birds. Installa
 - Geography data: `npx tsx scripts/build-geography.ts`
 - Birds data (needs internet access to iNaturalist): `npx tsx scripts/build-birds.ts`
 - Globe outlines: `npx tsx scripts/build-globe-mesh.ts` (engine in `src/globe/`)
-- Rules for known / fading / lost: `src/core/knowledge.ts`
+- Learning rules: `src/core/mastery.ts` (spacing), `src/core/knowledge.ts` (states), `src/core/round.ts` (what gets asked)
 - Styling: `src/theme/tokens.css`; globe colours: `src/globe/palette.ts`
 - Credits & licences: `CREDITS.md`

@@ -1,39 +1,7 @@
 import { describe, test, expect } from 'vitest'
-import { pickRoundItems, makeChoiceQuestion, seededRng, type Item } from '../../src/core/questions'
-import { NEW_ITEM, recordAnswer, type ItemProgress } from '../../src/core/mastery'
+import { makeChoiceQuestion, seededRng, type Item } from '../../src/core/questions'
 
-const now = Date.UTC(2026, 0, 1)
 const mk = (i: number, group = 'A', name = `Name${i}`): Item => ({ id: `i${i}`, group, name })
-const key = (id: string) => `t/m/${id}`
-
-function mastered(): ItemProgress {
-  let p = NEW_ITEM
-  for (let i = 0; i < 6; i++) p = recordAnswer(p, true, now)
-  return p
-}
-
-describe('pickRoundItems', () => {
-  test('returns n distinct items', () => {
-    const items = Array.from({ length: 30 }, (_, i) => mk(i))
-    const got = pickRoundItems(items, {}, key, 10, now, seededRng(1))
-    expect(got).toHaveLength(10)
-    expect(new Set(got.map((g) => g.id)).size).toBe(10)
-  })
-
-  test('returns all items when fewer than n', () => {
-    const items = [mk(1), mk(2), mk(3)]
-    expect(pickRoundItems(items, {}, key, 10, now, seededRng(1))).toHaveLength(3)
-  })
-
-  test('weak items come before mastered ones', () => {
-    const items = Array.from({ length: 20 }, (_, i) => mk(i))
-    const progress: Record<string, ItemProgress> = {}
-    for (let i = 0; i < 10; i++) progress[key(`i${i}`)] = mastered()
-    const got = pickRoundItems(items, progress, key, 10, now, seededRng(2))
-    expect(got.map((g) => g.id).sort()).toEqual(items.slice(10).map((i) => i.id).sort())
-  })
-})
-
 describe('makeChoiceQuestion', () => {
   test('4 distinct options including the answer at answerIndex', () => {
     const pool = Array.from({ length: 10 }, (_, i) => mk(i))

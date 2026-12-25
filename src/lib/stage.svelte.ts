@@ -10,7 +10,7 @@ import { settings, isDark } from './settings.svelte'
 export const places = data as Place[]
 export const indexOf = new Map(places.map((p, i) => [p.id, i]))
 export const QUIZ_IDS = places.filter((p) => p.id).map((p) => p.id!)
-const WORLD_MODES = ['flags', 'capitals', 'find']
+export const WORLD_MODES = ['flags', 'capitals', 'find']
 
 export const stage = $state<{ status: 'loading' | 'ready' | 'no-webgl' | 'failed'; shown: boolean; lean: Lean }>({ status: 'loading', shown: false, lean: 'up' })
 export let globe: Globe | undefined
@@ -23,16 +23,30 @@ let ro: ResizeObserver | undefined
 const look = () => LOOKS[isDark(settings.theme) ? 'dark' : 'light']
 export function worldColour(id: string, now = Date.now()): RGB {
   const l = look(), s = placeState(progress.data, 'geography', WORLD_MODES, id, now), h = HUES[places[indexOf.get(id)!].group!]
-  return s === 'known' ? h : s === 'fading' ? mix(h, l.faded, 0.42) : l.land
+  return s === 'known' ? h : s === 'fading' || s === 'learning' ? mix(h, l.faded, 0.42) : l.land
 }
 
 /** Colour the globe: your world, or all grey for the finding game. */
 export function dress(kind: 'world' | 'plain', skip: string[] = []) {
   if (!globe) return
   const l = look(), now = Date.now()
-  globe.progress = tally(progress.data, 'geography', WORLD_MODES, QUIZ_IDS, now).have / QUIZ_IDS.length
+  const t = tally(progress.data, 'geography', WORLD_MODES, QUIZ_IDS, now)
+  globe.progress = t.have / QUIZ_IDS.length
+  globe.soon = (t.have + t.coming) / QUIZ_IDS.length
   globe.setTheme(l.t)
   globe.setColors((i) => { const id = places[i].id; return !id ? l.other : kind === 'plain' || skip.includes(id) ? l.land : worldColour(id, now) })
+}
+
+/** The continent to learn next: the one furthest along that still has countries you haven't started. */
+export function nextRegion(): string {
+  const now = Date.now()
+  let best = 'Africa', top = -1
+  for (const g of Object.keys(HUES)) {
+    const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', WORLD_MODES, ids, now)
+    const done = (t.have + t.coming) / ids.length
+    if (done < 1 && done > top) { best = g; top = done }
+  }
+  return best
 }
 
 export function viewGroup(group: string | null) {

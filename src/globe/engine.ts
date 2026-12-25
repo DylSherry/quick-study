@@ -15,7 +15,7 @@ vec4 clip(vec2 px){ return vec4((uMid+px)/uRes*2.-1.,0.,1.); }
 const SRC = {
   // Full-screen shapes worked out per pixel: ocean first, then the dial and page around the globe.
   quad: [`in vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }`, `
-uniform int uPass; uniform vec3 uPage,uSurface,uOcean,uTick,uAccent; uniform float uShadow,uProgress,uDpr;
+uniform int uPass; uniform vec3 uPage,uSurface,uOcean,uTick,uAccent; uniform float uShadow,uProgress,uSoon,uDpr;
 void main(){
   vec2 p=gl_FragCoord.xy-uMid; float d=length(p);
   if(uPass==0){ o=vec4(uOcean,1.); return; }
@@ -28,7 +28,7 @@ void main(){
   vec2 dir=vec2(sin(ang),cos(ang)); float along=dot(p,dir), across=abs(dot(p,vec2(dir.y,-dir.x)));
   float w=uR*.0085, l=abs(along-uR*1.068)-uR*.024;
   float m=length(vec2(across,max(l,0.)))-w;
-  c=mix(mix(uTick,uAccent,step(k,uProgress)),c,clamp(m+.5,0.,1.));
+  c=mix(mix(uTick,uAccent,max(step(k,uProgress),.42*step(k,uSoon))),c,clamp(m+.5,0.,1.));
   o=vec4(c,a);
 }`],
   land: [`in vec3 a; in float aId; uniform float uLift; uniform vec2 uShift; out vec3 vP; out float vZ; flat out int vId;
@@ -81,6 +81,8 @@ export class Globe {
   private lon = 18; private lat = 8; private roll = 0
   private m: M3 = facing(18, 8, 0)
   progress = 0
+  /** Known plus on the way, drawn as softer ticks after the solid ones. */
+  soon = 0
   onTap: (place: number) => void = () => {}
   /** 'down' when upside down, 'pole' when looking at a pole, else 'up'. Fires as it changes. */
   onLean: (l: Lean) => void = () => {}
@@ -349,7 +351,7 @@ export class Globe {
     gl.bindTexture(gl.TEXTURE_2D, this.tex)
     let u = use('quad')
     for (const [n, c] of [['uPage', t.page], ['uSurface', t.surface], ['uOcean', t.ocean], ['uTick', t.tick], ['uAccent', t.accent]] as const) gl.uniform3f(u(n), c[0] / 255, c[1] / 255, c[2] / 255)
-    gl.uniform1f(u('uShadow'), t.shadow); gl.uniform1f(u('uProgress'), this.progress)
+    gl.uniform1f(u('uShadow'), t.shadow); gl.uniform1f(u('uProgress'), this.progress); gl.uniform1f(u('uSoon'), this.soon)
     gl.uniform1i(u('uPass'), 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
     const land = (range: [number, number], lift: number, shift: number, flat: [number, number, number, number]) => {

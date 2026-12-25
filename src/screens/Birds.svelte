@@ -12,8 +12,8 @@
   <TopBar at="birds" />
   {#await topic then t}
     {@const n = tally(progress.data, 'birds', ['id'], t.items.map((i) => i.id), Date.now())}
-    <div class="card ring"><Ring value={n.have / t.items.length} size={200} width={16} font={52} color="var(--accent)" track="var(--accent-track)" text={String(n.have)} /><p class="muted">of {t.items.length} birds you know right now</p></div>
-    {#if n.fading.length}<a class="card" href={roundLink('birds', 'refresh')}><b>{n.fading.length} fading</b></a>{/if}
+    <div class="card ring"><Ring value={n.have / t.items.length} soon={(n.have + n.coming) / t.items.length} size={200} width={16} font={52} color="var(--accent)" track="var(--accent-track)" text={String(n.have)} /><p class="muted">of {t.items.length} birds you know right now</p></div>
+    {#if n.fading.length || n.coming}<a class="card" href={roundLink('birds', 'today')}><b>Today's 10</b></a>{/if}
     <div class="acts"><a class="big" href="#/learn/birds">Browse</a><a class="big primary" href={roundLink('birds', 'id')}>Play</a></div>
   {:catch}<p class="muted">Birds didn't load. Check your connection.</p>{/await}
 </section>

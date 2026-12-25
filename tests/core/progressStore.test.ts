@@ -1,37 +1,36 @@
 import { describe, test, expect } from 'vitest'
-import { loadProgress, saveProgress, STORAGE_KEY, type Storage } from '../../src/core/progressStore'
+import { loadProgress, saveProgress, mergeProgress, STORAGE_KEY, OLD_KEY, type Storage } from '../../src/core/progressStore'
+import { itemState } from '../../src/core/knowledge'
 
-function mem(initial?: string): Storage & { data: Map<string, string> } {
-  const data = new Map<string, string>()
-  if (initial !== undefined) data.set(STORAGE_KEY, initial)
+const mem = (init: Record<string, string> = {}): Storage & { data: Map<string, string> } => {
+  const data = new Map(Object.entries(init))
   return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) }
 }
+const p = { days: 2, gap: 3, last: 1000, lastRight: 1000, seen: 2, right: 2 }
+const v2 = (data: unknown) => mem({ [STORAGE_KEY]: JSON.stringify({ version: 2, data }) })
+const old = (data: unknown) => mem({ [OLD_KEY]: JSON.stringify({ version: 1, data }) })
 
-const p = { strength: 0.5, stabilityDays: 2, lastSeen: 1000, seen: 1, correct: 1 }
+describe('progress store', () => {
+  test('saves and loads', () => { const s = mem(); saveProgress(s, { 'g/flags/fr': p }); expect(loadProgress(s)).toEqual({ 'g/flags/fr': p }) })
+  test.each([['nothing', mem()], ['broken text', mem({ [STORAGE_KEY]: '{oops' })], ['null', mem({ [STORAGE_KEY]: 'null' })], ['a list', mem({ [STORAGE_KEY]: '[1]' })]])('%s loads as empty', (_, s) => expect(loadProgress(s)).toEqual({}))
+  test('drops damaged entries, keeps good ones', () => expect(loadProgress(v2({ good: p, bad: { ...p, gap: null }, worse: 'x' }))).toEqual({ good: p }))
+})
 
-describe('progressStore', () => {
-  test('round-trips saved progress', () => {
-    const s = mem()
-    saveProgress(s, { 'geo/flags/fr': p })
-    expect(loadProgress(s)).toEqual({ 'geo/flags/fr': p })
+describe('moving old progress over', () => {
+  const now = Date.now()
+  const o = (strength: number, correct: number) => ({ strength, stabilityDays: 8, lastSeen: now, seen: 5, correct })
+  const got = loadProgress(old({ twice: o(0.75, 2), once: o(0.5, 1), missed: o(0.2, 3), never: o(0, 0) }))
+  test('right twice counts as known, once as a start, last missed as neither', () => {
+    expect(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, itemState(v, now)]))).toEqual({ twice: 'known', once: 'learning', missed: 'lost', never: 'lost' })
   })
-
-  test('empty storage gives empty progress', () => {
-    expect(loadProgress(mem())).toEqual({})
+  test('the old copy is left alone, and new progress wins once it exists', () => {
+    const s = old({ once: o(0.5, 1) }); saveProgress(s, { new: p })
+    expect(s.data.has(OLD_KEY)).toBe(true)
+    expect(loadProgress(s)).toEqual({ new: p })
   })
+})
 
-  test('invalid JSON gives empty progress', () => {
-    expect(loadProgress(mem('{not json'))).toEqual({})
-  })
-
-  test('wrong version or shape gives empty progress', () => {
-    expect(loadProgress(mem(JSON.stringify({ version: 99, data: { a: p } })))).toEqual({})
-    expect(loadProgress(mem(JSON.stringify([1, 2, 3])))).toEqual({})
-    expect(loadProgress(mem('null'))).toEqual({})
-  })
-
-  test('drops entries with non-finite or missing numbers', () => {
-    const raw = JSON.stringify({ version: 1, data: { good: p, bad: { ...p, strength: null }, worse: 'x' } })
-    expect(loadProgress(mem(raw))).toEqual({ good: p })
-  })
+test('merging keeps the more recent record of each country', () => {
+  const newer = { ...p, last: 9000, gap: 7 }
+  expect(mergeProgress({ a: p, b: newer }, { a: newer, b: p, c: p })).toEqual({ a: newer, b: newer, c: p })
 })
