@@ -15,4 +15,4 @@ export async function getAllTopics(): Promise<LoadedTopic[]> {
   return Promise.all(ids.map(getTopic))
 }
 
-export const quizModes = (m: TopicManifest) => m.modes.filter((x) => x.mode === 'choice-quiz' || x.mode === 'globe-find')
+export const quizModes = (m: TopicManifest) => m.modes.filter((x) => x.mode === 'choice-quiz' || x.mode === 'globe-find' || x.mode === 'type-answer')

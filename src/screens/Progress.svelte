@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { places, QUIZ_IDS } from '../lib/stage.svelte'
+  import { places, QUIZ_IDS, WORLD_MODES } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { tally } from '../core/knowledge'
   import { HUES, hue } from '../globe/palette'
@@ -8,9 +8,9 @@
   import Week from '../lib/Week.svelte'
   import Nav from '../lib/Nav.svelte'
 
-  const M = ['flags', 'capitals', 'find'], TICKS = 24, now = Date.now()
+  const M = WORLD_MODES, TICKS = 24, now = Date.now()
   const ticks = (k: number) => (k ? Math.max(1, Math.floor(k * TICKS)) : 0)
-  const modes = $derived([['flags', 'Flags', 'accent'], ['capitals', 'Capitals', 'amber'], ['find', 'Find', 'good']].map(([id, label, c]) => ({ id, label, c, ...tally(progress.data, 'geography', [id], QUIZ_IDS, now) })))
+  const modes = $derived([['flags', 'Flags', 'accent'], ['type', 'Type', 'violet'], ['capitals', 'Capitals', 'amber'], ['find', 'Find', 'good']].map(([id, label, c]) => ({ id, label, c, ...tally(progress.data, 'geography', [id], QUIZ_IDS, now) })))
   const world = $derived(tally(progress.data, 'geography', M, QUIZ_IDS, now))
   const conts = $derived(Object.keys(HUES).map((g) => {
     const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', M, ids, now)
@@ -23,7 +23,7 @@
   <div class="card rings">
     {#each modes as m (m.id)}
       <a href={roundLink('geography', m.id)} aria-label="{m.label}: {m.have} of {QUIZ_IDS.length}. Play">
-        <Ring value={m.have / QUIZ_IDS.length} soon={(m.have + m.coming) / QUIZ_IDS.length} size={88} width={9} font={23} color="var(--{m.c})" track="var(--{m.c}-track)" text={String(m.have)} />
+        <Ring value={m.have / QUIZ_IDS.length} soon={(m.have + m.coming) / QUIZ_IDS.length} size={68} width={8} font={19} color="var(--{m.c})" track="var(--{m.c}-track)" text={String(m.have)} />
         <span>{m.label}</span>
       </a>
     {/each}
@@ -45,7 +45,7 @@
 
 <style>
   .bar-top { height: 52px; padding-left: 4px; }
-  .rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 18px 12px 15px; }
+  .rings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 17px 8px 14px; }
   a { color: inherit; text-decoration: none; }
   .rings a { display: flex; flex-direction: column; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; }
   .conts { padding: 15px 16px 9px; }

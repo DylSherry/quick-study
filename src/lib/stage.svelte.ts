@@ -10,7 +10,7 @@ import { settings, isDark } from './settings.svelte'
 export const places = data as Place[]
 export const indexOf = new Map(places.map((p, i) => [p.id, i]))
 export const QUIZ_IDS = places.filter((p) => p.id).map((p) => p.id!)
-export const WORLD_MODES = ['flags', 'capitals', 'find']
+export const WORLD_MODES = ['flags', 'type', 'capitals', 'find']
 
 export const stage = $state<{ status: 'loading' | 'ready' | 'no-webgl' | 'failed'; shown: boolean; lean: Lean }>({ status: 'loading', shown: false, lean: 'up' })
 export let globe: Globe | undefined

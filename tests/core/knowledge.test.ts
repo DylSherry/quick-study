@@ -61,6 +61,20 @@ describe("today's ten", () => {
   })
 })
 
+describe('typing', () => {
+  const modes = ['flags', 'type']
+  test('mixed rounds never ask you to type a flag you have not learned to spot', () => {
+    const r = buildRound({ ...base, modes, progress: { 'g/flags/c0': start(1) }, rng: seededRng(1) })
+    expect(r.every((q) => q.modeId === 'flags')).toBe(true)
+  })
+  test("today's ten moves one known flag on to typing", () => {
+    const progress = Object.fromEntries(items.slice(0, 8).map((i) => [`g/flags/${i.id}`, known(0)]))
+    const r = todayRound({ ...base, modes, progress, rng: seededRng(1), region: 'B' })
+    expect(r.filter((q) => q.modeId === 'type')).toHaveLength(1)
+  })
+  test('choosing typing yourself always works', () => expect(buildRound({ ...base, modes: ['type'], progress: {}, rng: seededRng(1) })).toHaveLength(10))
+})
+
 describe('a missed question comes back', () => {
   const asks = items.slice(0, 10).map((item) => ({ item, modeId: 'flags' }))
   test('four questions later', () => {

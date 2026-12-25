@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { stage, globe, dress, places, indexOf, viewGroup } from '../lib/stage.svelte'
+  import { stage, globe, dress, places, indexOf, viewGroup, WORLD_MODES } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { settings, isDark } from '../lib/settings.svelte'
   import { placeState } from '../core/knowledge'
@@ -13,7 +13,7 @@
   // svelte-ignore state_referenced_locally
   let sel = $state(country ? (indexOf.get(country) ?? -1) : -1)
   const p = $derived(sel >= 0 ? places[sel] : null)
-  const status = $derived(p?.id ? { new: 'Not learned yet', lost: 'Not learned yet', learning: 'On the way', fading: 'Fading', known: 'You know this' }[placeState(progress.data, 'geography', ['flags', 'capitals', 'find'], p.id, Date.now())] : '')
+  const status = $derived(p?.id ? { new: 'Not learned yet', lost: 'Not learned yet', learning: 'On the way', fading: 'Fading', known: 'You know this' }[placeState(progress.data, 'geography', WORLD_MODES, p.id, Date.now())] : '')
 
   $effect(() => {
     if (stage.status !== 'ready' || !globe) return
@@ -23,7 +23,7 @@
     const show = (i: number) => {
       sel = i; g.select(i); dress('world')
       const id = i >= 0 && places[i].id
-      if (id && ['new', 'lost'].includes(placeState(progress.data, 'geography', ['flags', 'capitals', 'find'], id, Date.now()))) g.paint(i, isDark(settings.theme) ? [226, 232, 240] : [51, 62, 79])
+      if (id && ['new', 'lost'].includes(placeState(progress.data, 'geography', WORLD_MODES, id, Date.now()))) g.paint(i, isDark(settings.theme) ? [226, 232, 240] : [51, 62, 79])
     }
     g.onTap = show
     if (country && indexOf.has(country)) { const i = indexOf.get(country)!; untrack(() => show(i)); g.flyTo(i, places[i].dot ? 4 : 1.6) }

@@ -40,7 +40,7 @@ describe('geography data', () => {
     expect(countries.find((c: any) => c.id === 'ci').altNames).toContain('Ivory Coast')
   })
 
-  test('manifest lists the four geography modes', () => {
-    expect(manifest.modes.map((m: any) => m.id)).toEqual(['learn', 'find', 'flags', 'capitals'])
+  test('manifest lists the geography modes', () => {
+    expect(manifest.modes.map((m: any) => m.id)).toEqual(['learn', 'find', 'flags', 'type', 'capitals'])
   })
 })

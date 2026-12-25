@@ -6,6 +6,9 @@ import type { Item } from './questions'
 export type Ask = { item: Item; modeId: string; retry?: number; first?: number }
 type Opts = { items: Item[]; topic: string; modes: string[]; progress: ProgressMap; now: number; n: number; rng: () => number }
 
+/** Typing a name is harder than spotting it, so mixed rounds only ask for it once the easy version is known. */
+const NEEDS: Record<string, string> = { type: 'flags' }
+
 /** At most this many revision questions in a round, so there is always something new. */
 const MAX_OLD = { round: 6, today: 7 }
 
@@ -15,7 +18,8 @@ function sort({ items, topic, modes, progress, now, rng }: Opts) {
   const mix = mixer(rng), at = (id: string, m: string) => progress[`${topic}/${m}/${id}`]
   const old: (Ask & { u: number })[] = [], fresh: Ask[] = [], rest: Ask[] = []
   for (const item of mix(items)) {
-    const ms = mix(modes)
+    const ready = (m: string) => !NEEDS[m] || !modes.includes(NEEDS[m]) || itemState(at(item.id, m), now) !== 'new' || ['known', 'fading'].includes(itemState(at(item.id, NEEDS[m]), now))
+    const ms = mix(modes).filter(ready)
     const due = ms.filter((m) => isDue(at(item.id, m), now)).sort((a, b) => urgency(at(item.id, b), now) - urgency(at(item.id, a), now))[0]
     const unseen = ms.find((m) => itemState(at(item.id, m), now) === 'new')
     if (due) old.push({ item, modeId: due, u: urgency(at(item.id, due), now) })
@@ -43,6 +47,9 @@ export function todayRound(o: Opts & { region: string }): Ask[] {
   const met = (a: Ask) => o.modes.some((m) => o.progress[`${o.topic}/${m}/${a.item.id}`])
   const rank = (a: Ask) => (met(a) ? 2 : 0) + (a.item.group === o.region ? 0 : 1)
   fresh.sort((a, b) => rank(a) - rank(b))
+  // Each day, move one country on from spotting to typing.
+  const step = fresh.findIndex((a) => NEEDS[a.modeId])
+  if (step > 0) fresh.unshift(...fresh.splice(step, 1))
   return mix(fill(o.n, MAX_OLD.today, old, fresh, rest))
 }
 

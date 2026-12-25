@@ -28,6 +28,10 @@ export function makeChoiceQuestion(
   promptField: string,
   answerField: string,
   rng: () => number,
+  /** Ids to use as wrong answers first, such as lookalike flags. */
+  prefer: string[] = [],
+  /** Never offer these beside the answer. */
+  avoid: (id: string) => boolean = () => false,
 ): ChoiceQuestion {
   const answer = String(item[answerField])
   const seen = new Set([answer])
@@ -42,8 +46,10 @@ export function makeChoiceQuestion(
       }
     }
   }
-  take(pool.filter((p) => p.id !== item.id && p.group === item.group))
-  take(pool.filter((p) => p.id !== item.id && p.group !== item.group))
+  const others = pool.filter((p) => p.id !== item.id && !avoid(p.id))
+  take(others.filter((p) => prefer.includes(p.id)))
+  take(others.filter((p) => p.group === item.group))
+  take(others)
   const options = shuffle([answer, ...distractors], rng)
   return { itemId: item.id, prompt: String(item[promptField]), options, answerIndex: options.indexOf(answer) }
 }

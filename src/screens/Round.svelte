@@ -11,16 +11,20 @@
   import { asset } from '../lib/asset'
   import { go } from '../lib/router.svelte'
   import { HUES } from '../globe/palette'
-  import { placeState } from '../core/knowledge'
+  import { itemState, placeState } from '../core/knowledge'
   import { buildRound, todayRound, requeue, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
   import SegBar, { type Mark } from '../lib/SegBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Flag from '../lib/Flag.svelte'
+  import TypeBox from '../lib/TypeBox.svelte'
+  import { mixed, mixupsOf } from '../lib/mixups'
+  import { exact, judge, type Named } from '../core/typing'
+  import { lookalikes, tooAlike } from '../core/lookalikes'
   import Results, { type Miss } from './Results.svelte'
 
   let { topic, mode, group }: { topic: string; mode: string; group: string | null } = $props()
-  const LEN = 10, LIMIT = 15
+  const LEN = 10
 
   let t = $state.raw<LoadedTopic | null>(null)
   let problem = $state('')
@@ -36,7 +40,13 @@
   let learned = $state<Won[]>([])
   let back = $state(0)
   let over = $state(false)
-  let left = $state(LIMIT)
+  let left = $state(0)
+  let typed = $state('')
+  let hint = $state('')
+  let shake = $state(0)
+  /** The country you mixed this one up with, shown beside it. */
+  let other = $state<{ name: string; flag: string } | null>(null)
+  let room = $state<{ h: number; top: number } | null>(null)
   let clock: ReturnType<typeof setInterval> | undefined, wait: ReturnType<typeof setTimeout> | undefined
 
   const ask = $derived(asks[at] as Ask | undefined)
@@ -45,6 +55,7 @@
   const total = $derived(asks.filter((a) => !a.retry).length)
   const slotOf = (i: number) => asks.slice(0, i + 1).filter((a) => !a.retry).length - 1
   const finding = $derived(cfg?.mode === 'globe-find' && !over)
+  const typing = $derived(cfg?.mode === 'type-answer' && !over)
   const home = $derived(topic === 'birds' ? '#/birds' : '#/')
   const unit = $derived(topic === 'birds' ? 'birds' : 'countries')
   const pic = (i: Ask['item']) => (i.flag ? String(i.flag) : i.photo ? String(i.photo) : null)
@@ -67,21 +78,31 @@
   }
 
   function ready() {
-    picked = -1; told = null
+    picked = -1; told = null; typed = ''; hint = ''; shake = 0; other = null
     const m = t!.manifest.modes.find((x) => x.id === ask!.modeId)!
-    q = m.mode === 'choice-quiz' ? makeChoiceQuestion(ask!.item, t!.items, m.prompt!, m.answer!, Math.random) : null
+    q = m.mode === 'choice-quiz' ? makeChoiceQuestion(ask!.item, t!.items, m.prompt!, m.answer!, Math.random, m.prompt === 'flag' ? rivals(ask!.item.id) : [], (id) => m.prompt === 'flag' && tooAlike(ask!.item.id, id)) : null
     clearInterval(clock)
-    left = LIMIT
+    left = m.mode === 'type-answer' ? 30 : 15
     if (settings.timer) clock = setInterval(() => { if (--left <= 0) settle(false, 'Out of time') }, 1000)
   }
 
-  function settle(ok: boolean, given: string) {
+  /** Wrong answers get harder as you improve: strangers first, then flags that look alike or that you've mixed up. */
+  function rivals(id: string): string[] {
+    const s = itemState(progress.data[`${topic}/flags/${id}`], Date.now())
+    if (s === 'new') return []
+    const pick = [...lookalikes(id)].sort(() => Math.random() - 0.5)
+    return [...new Set([...mixupsOf(id).filter((x) => !tooAlike(id, x)), ...pick])].slice(0, s === 'learning' || s === 'lost' ? 1 : 2)
+  }
+
+  function settle(ok: boolean, given: string, said = given === 'Out of time' ? given : `You said ${given}`) {
     if (told || !ask || !t) return
     clearInterval(clock)
     const { item, modeId } = ask, ms = modeIds(t), name = String(item.name), now = Date.now()
     const before = placeState(progress.data, topic, ms, item.id, now)
     const seen = ms.some((m) => progress.data[`${topic}/${m}/${item.id}`]?.right)
     answer(`${topic}/${modeId}/${item.id}`, ok)
+    // Recalling the name proves you can spot the flag too.
+    if (ok && modeId === 'type') answer(`${topic}/flags/${item.id}`, true)
     const after = placeState(progress.data, topic, ms, item.id, now)
     const slot = slotOf(ask.first ?? at)
     if (!ask.retry) results.push(ok ? 'good' : 'bad')
@@ -96,8 +117,10 @@
       else if (!seen) { if (!ask.retry) won.push(w); text = topic === 'birds' ? 'New bird' : 'New country' }
       if (topic === 'geography' && after !== before && !gained.includes(item.id)) gained.push(item.id)
     } else {
-      text = given === 'Out of time' ? given : finding ? `That was ${given}` : ''
-      if (!ask.retry) misses.push({ slot, title: cfg?.answer === 'capital' ? `${name}: ${item.capital}` : name, image: pic(item), given: given === 'Out of time' ? given : `You said ${given}` })
+      const wrong = t.items.find((x) => x.id !== item.id && String(cfg?.answer === 'capital' ? x.capital : x.name) === given)
+      if (cfg?.prompt === 'flag' && wrong) { other = { name: given, flag: String(wrong.flag) }; mixed(item.id, wrong.id) }
+      text = finding && given !== 'Out of time' ? `That was ${given}` : typing && !other ? `It's ${name}` : given === 'Out of time' ? given : cfg?.answer === 'capital' && wrong ? `${given} is in ${wrong.name}` : ''
+      if (!ask.retry) misses.push({ slot, title: cfg?.answer === 'capital' ? `${name}: ${item.capital}` : name, image: pic(item), given: said })
     }
     told = { ok, text }
     toldAt = Date.now()
@@ -108,7 +131,7 @@
       globe.select(i)
       if (!ok) globe.flyTo(i, places[i].dot ? 4 : Math.max(1.6, Math.min(globe.zoom, 3)))
     }
-    wait = setTimeout(next, ok ? 900 : finding ? 2900 : 2300)
+    wait = setTimeout(next, ok ? 900 : other ? 3600 : finding ? 2900 : 2300)
   }
 
   function next() {
@@ -127,6 +150,29 @@
     picked = i
     settle(i === q.answerIndex, q.options[i])
   }
+
+  // Typing: a full match is accepted at once, the rest is checked on enter.
+  const target = () => ask!.item as unknown as Named
+  function onType() { hint = ''; if (!told && exact(typed, target())) settle(true, typed) }
+  function onEnter() {
+    if (told) return skip()
+    if (!typed.trim()) return
+    const v = judge(typed, target(), t!.items as unknown as Named[])
+    if (v.kind === 'right') settle(true, typed)
+    else if (v.kind === 'typo') { settle(true, typed); told = { ok: true, text: `Spelled ${ask!.item.name}` }; clearTimeout(wait); wait = setTimeout(next, 2000) }
+    else if (v.kind === 'other') settle(false, v.other.name)
+    else { hint = v.kind === 'twin' ? `${v.other.name} has the same flag. Which other country?` : 'Check the spelling'; shake++ }
+  }
+
+  // Keep everything above the phone's keyboard.
+  $effect(() => {
+    const v = window.visualViewport
+    if (!typing || !v) { room = null; return }
+    const fit = () => { room = { h: v.height, top: v.offsetTop } }
+    fit()
+    v.addEventListener('resize', fit); v.addEventListener('scroll', fit)
+    return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit) }
+  })
 
   // Finding: the globe goes grey for each question, and a tap is the answer.
   $effect(() => {
@@ -161,13 +207,14 @@
 
 {#snippet verdict()}
   <p class="verdict" aria-live="polite">
+    {#if hint && !told}<span>{hint}</span>{/if}
     {#if told?.text}<span class={{ ok: told.ok }}>{#if told.ok}<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg>{/if}{told.text}</span>{/if}
   </p>
 {/snippet}
 
-<svelte:window onclick={(e) => { if (!finding && !over && !(e.target as Element).closest('.round')) skip() }} />
+<svelte:window onclick={(e) => { if (!finding && !over && !(e.target as Element).closest('.round')) skip() }} onmousedown={(e) => { if (typing && !(e.target as Element).closest('input')) e.preventDefault() }} />
 
-<section class={['screen', { over: finding }]}>
+<section class={['screen', { over: finding, short: room && room.h < 560 }]} style={room ? `height:${room.h}px;transform:translateY(${room.top}px)` : ''}>
   {#if problem}
     <div class="card note"><p>{problem}</p><button class="big primary" onclick={() => go(home)}>Back</button></div>
   {:else if t && ask}
@@ -179,23 +226,31 @@
       <GlobeSlot />
       <div class="card target"><span class="muted">Find</span><h1>{ask.item.name}</h1></div>
       {@render verdict()}
-    {:else if q}
+    {:else if q || typing}
       {@render head()}
       <div class="card ask">
         {#key at}
-          {#if cfg?.prompt === 'flag'}<Flag src={q.prompt} alt="The flag to identify" class="hero" />
-          {:else if cfg?.prompt === 'photo'}<img class="photo" src={asset(q.prompt)} alt="The bird to identify" />
+          {#if other}
+            <div class="pair">
+              <figure class="yes"><Flag src={String(ask.item.flag)} class="half" /><figcaption>{ask.item.name}</figcaption></figure>
+              <figure><Flag src={other.flag} class="half" /><figcaption>{other.name}</figcaption></figure>
+            </div>
+          {:else if cfg?.prompt === 'flag'}<Flag src={String(ask.item.flag)} alt="The flag to identify" class="hero" />
+          {:else if q && cfg?.prompt === 'photo'}<img class="photo" src={asset(q.prompt)} alt="The bird to identify" />
             {@const c = (ask.item.photos as any[])?.[0]}{#if c}<small class="muted">{c.credit} · {c.licence}</small>{/if}
-          {:else}<Flag src={String(ask.item.flag)} class="mid" /><p class="name">{q.prompt}</p>{/if}
+          {:else if q}<Flag src={String(ask.item.flag)} class="mid" /><p class="name">{q.prompt}</p>{/if}
         {/key}
-        <h1>{cfg?.answer === 'capital' ? "What's the capital?" : cfg?.prompt === 'photo' ? 'Which bird is this?' : 'Which country is this?'}</h1>
+        <h1>{other ? 'Spot the difference' : cfg?.answer === 'capital' ? "What's the capital?" : cfg?.prompt === 'photo' ? 'Which bird is this?' : 'Which country is this?'}</h1>
       </div>
       {@render verdict()}
+      {#if typing}<TypeBox bind:value={typed} state={told ? (told.ok ? 'ok' : 'no') : ''} {shake} {onType} {onEnter} onSkip={() => settle(false, '', "Didn't know it")} />
+      {:else if q}
       <div class="opts">
         {#each q.options as o, i (o)}
-          <button class={{ right: told && i === q.answerIndex, wrong: told && i === picked && i !== q.answerIndex, dim: told && i !== q.answerIndex && i !== picked, small: o.length > 15 }} onclick={() => choose(i)}>{o}</button>
+          <button class={{ right: told && i === q?.answerIndex, wrong: told && i === picked && i !== q?.answerIndex, dim: told && i !== q?.answerIndex && i !== picked, small: o.length > 15 }} onclick={() => choose(i)}>{o}</button>
         {/each}
       </div>
+      {/if}
     {/if}
   {/if}
 </section>
@@ -211,9 +266,19 @@
   .tight { padding: 10px 16px 14px 10px; border-radius: 30px; display: flex; flex-direction: column; gap: 12px; flex: none; }
   .tight :global(.segbar) { padding-left: 6px; }
   .tight .round { box-shadow: none; background: var(--soft); }
-  .ask { flex: 1; min-height: 0; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; margin-top: 4px; }
+  .ask { container-type: size; flex: 1; min-height: 0; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; margin-top: 4px; }
   .ask h1 { font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
-  .ask :global(.hero) { width: min(284px, 100%, 42dvh); border-radius: 16px; box-shadow: 0 0 0 1px rgb(20 30 50 / .08), 0 10px 28px rgb(20 30 50 / .18); animation: in .25s; }
+  .ask :global(.hero) { width: min(284px, 86cqw, 84cqh); border-radius: 16px; box-shadow: 0 0 0 1px rgb(20 30 50 / .08), 0 10px 28px rgb(20 30 50 / .18); animation: in .25s; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; animation: in .2s; }
+  figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+  .pair :global(.half) { width: min(100%, 80cqh); border-radius: 12px; }
+  .yes :global(.half) { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--good); }
+  figcaption { font-size: 17px; font-weight: 600; line-height: 1.2; color: var(--muted); overflow-wrap: anywhere; }
+  .yes figcaption { color: var(--text); font-weight: 700; }
+  .short { gap: 8px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 10px; }
+  .short .ask { padding: 10px 16px; margin-top: 0; border-radius: 24px; }
+  .short .ask h1 { display: none; }
+  .short .ask :global(.hero) { width: min(284px, 86cqw, 122cqh); }
   .ask :global(.mid) { width: 96px; border-radius: 10px; }
   .photo { max-width: 100%; min-height: 0; flex: 0 1 auto; border-radius: 16px; object-fit: contain; }
   small { margin-top: -16px; font-size: 12px; }
@@ -233,5 +298,5 @@
   .target h1 { font-size: 24px; letter-spacing: -.02em; line-height: 1.15; }
   .target span { font-size: 18px; }
   .note { margin: auto 0; display: flex; flex-direction: column; gap: 18px; text-align: center; font-size: 18px; }
-  @media (max-height: 640px) { .opts button { min-height: 58px; } .ask { gap: 14px; padding: 10px; } .ask :global(.hero) { width: min(210px, 34dvh); } .name { font-size: 27px; } }
+  @media (max-height: 640px) { .opts button { min-height: 58px; } .ask { gap: 14px; padding: 10px; } .name { font-size: 27px; } }
 </style>

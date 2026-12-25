@@ -39,4 +39,14 @@ describe('makeChoiceQuestion', () => {
     const q = makeChoiceQuestion(pool[0], pool, 'id', 'name', seededRng(6))
     expect(q.options.sort()).toEqual(['Name0', 'Name1'])
   })
+
+  test('lookalikes are offered first, and flags nobody can tell apart never are', () => {
+    const pool = Array.from({ length: 12 }, (_, i) => mk(i, i < 6 ? 'A' : 'B'))
+    for (let s = 0; s < 20; s++) {
+      const q = makeChoiceQuestion(pool[0], pool, 'id', 'name', seededRng(s), ['i8', 'i9'], (id) => id === 'i1')
+      expect(q.options).toEqual(expect.arrayContaining(['Name0', 'Name8', 'Name9']))
+      expect(q.options).not.toContain('Name1')
+      expect(new Set(q.options).size).toBe(4)
+    }
+  })
 })
