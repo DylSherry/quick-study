@@ -14,7 +14,12 @@
   const M = ['flags', 'capitals', 'find']
   const all = $derived(tally(progress.data, 'geography', M, QUIZ_IDS, Date.now()))
   const name = (id: string) => places[indexOf.get(id)!].name
-  const fading = $derived(all.fading.length < 3 ? all.fading.map(name).join(' and ') : `${all.fading.slice(0, 2).map(name).join(', ')} and ${all.fading.length - 2} more`)
+  // Two names if they fit on a narrow phone, otherwise one, so the line is never cut off.
+  const fading = $derived.by(() => {
+    const ids = all.fading, list = (k: number) => `${ids.slice(0, k).map(name).join(', ')} and ${ids.length - k} more`
+    if (ids.length < 3) { const s = ids.map(name).join(' and '); return s.length <= 23 || ids.length < 2 ? s : `${name(ids[0])} and 1 more` }
+    return list(2).length <= 23 ? list(2) : list(1)
+  })
   // With nothing fading, point at the continent closest to finished.
   const next = $derived(Object.keys(HUES).map((g) => {
     const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', M, ids, Date.now())
