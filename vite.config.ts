@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
+  build: { rollupOptions: { input: { main: 'index.html', globe: 'globe.html' } } },
   plugins: [
     svelte(),
     VitePWA({
@@ -22,7 +23,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,webp,json,png}'],
+        globPatterns: ['**/*.{js,css,html,svg,webp,json,png,bin}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
