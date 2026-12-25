@@ -1,4 +1,5 @@
 import { combine, pack, unpack } from '../core/backup'
+import { loadBests, saveBests } from './sprintBests'
 import { dayKey } from '../core/days'
 import { loadProgress, saveProgress, type ProgressMap } from '../core/progressStore'
 import { recordAnswer, NEW_ITEM } from '../core/mastery'
@@ -33,7 +34,7 @@ export const playedToday = () => { const d = dayKey(new Date()); if (!days.list.
 export const finishToday = () => { days.tenDone = dayKey(new Date()); put(TODAY_KEY, days.tenDone) }
 
 export function downloadBackup() {
-  const now = new Date(), url = URL.createObjectURL(new Blob([pack({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list) }, now)], { type: 'application/json' }))
+  const now = new Date(), url = URL.createObjectURL(new Blob([pack({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list), sprint: loadBests() }, now)], { type: 'application/json' }))
   const a = Object.assign(document.createElement('a'), { href: url, download: `quick-study-backup-${dayKey(now)}.json` })
   document.body.append(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
@@ -41,7 +42,8 @@ export function downloadBackup() {
 }
 
 export async function restoreBackup(file: File) {
-  const s = combine({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list) }, unpack(await file.text()))
+  const s = combine({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list), sprint: loadBests() }, unpack(await file.text()))
   progress.data = s.progress; days.list = s.days
+  saveBests(s.sprint ?? {})
   store()
 }

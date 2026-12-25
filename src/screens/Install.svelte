@@ -24,7 +24,7 @@
 
 <div class="wrap" role="dialog" aria-modal="true" aria-label="Add Quick Study to your phone">
   <div class="in">
-    <div class="hero"><img src={asset('/icons/icon-192.png')} alt="" width="92" height="92" /><h1>Quick Study</h1><p class="muted">Learn every country, flag and capital</p></div>
+    <div class="hero"><img src={asset('/icons/globe-192.png')} alt="" width="92" height="92" /><h1>Quick Study</h1><p class="muted">Learn every country, flag and capital</p></div>
     {#if guide.added}
       <div class="card done"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg><b>Added</b><p class="muted">Close this and open Quick Study from your home screen.</p></div>
     {:else if guide.canPrompt}

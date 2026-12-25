@@ -4,6 +4,7 @@
   import { progress, playedToday } from '../lib/progress.svelte'
   import { WORLD_MODES } from '../lib/stage.svelte'
   import { placeState } from '../core/knowledge'
+  import { loadBests, saveBests } from '../lib/sprintBests'
   import { dealer, isBest } from '../core/sprint'
   import { makeChoiceQuestion, type ChoiceQuestion, type Item } from '../core/questions'
   import { lookalikes, tooAlike } from '../core/lookalikes'
@@ -13,9 +14,9 @@
   import Flag from '../lib/Flag.svelte'
 
   let { group }: { group: string | null } = $props()
-  const MS = 60_000, KEY = 'study.sprint.v1'
+  const MS = 60_000
   type Kind = 'flags' | 'capitals'
-  let bests = $state<Record<string, number>>((() => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return v && typeof v === 'object' ? v : {} } catch { return {} } })())
+  let bests = $state(loadBests())
 
   let items = $state.raw<Item[]>([])
   let kind = $state<Kind>('flags')
@@ -71,7 +72,7 @@
   function stop() {
     clearInterval(clock); clearTimeout(wait)
     record = isBest(score, best)
-    if (record) { bests = { ...bests, [slot]: score }; try { localStorage.setItem(KEY, JSON.stringify(bests)) } catch { /* storage full */ }; fanfare() }
+    if (record) { bests = { ...bests, [slot]: score }; saveBests(bests); fanfare() }
     phase = 'over'
   }
   // A phone call shouldn't cost you your sprint.
