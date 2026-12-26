@@ -66,9 +66,13 @@
   const refresh = $derived(mode === 'refresh')
   const total = $derived(asks.filter((a) => !a.retry && !a.meet).length)
   const slotOf = (i: number) => asks.slice(0, i + 1).filter((a) => !a.retry && !a.meet).length - 1
+  /** The short break before the retries. */
+  let pause = $state(false)
+  const retries = $derived(asks.filter((a) => a.retry).length)
+  const retrying = $derived(!!ask?.retry && !over)
   const meeting = $derived(!!ask?.meet && !over)
-  const finding = $derived(cfg?.mode === 'globe-find' && !over && !meeting)
-  const typing = $derived(cfg?.mode === 'type-answer' && !over && !meeting)
+  const finding = $derived(cfg?.mode === 'globe-find' && !over && !meeting && !pause)
+  const typing = $derived(cfg?.mode === 'type-answer' && !over && !meeting && !pause)
   const home = $derived(topic === 'birds' ? '#/birds' : topic === 'us' ? '#/states' : '#/')
   const unit = $derived(map?.unit ?? 'birds')
   const pic = (i: Ask['item']) => (i.flag ? String(i.flag) : i.photo ? String(i.photo) : null)
@@ -86,7 +90,7 @@
     asks = refresh ? refreshRound(o) : today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
     // Nobody can recall what they've never seen, so new ones get a card first.
     if (settings.intro && map) asks = weave(asks, unseen, Math.random)
-    at = 0; results = []; misses = []; won = []; rose = []; added = { flags: 0, capitals: 0, find: 0 }; wins = []; bestBefore = run.best; back = 0; over = false
+    at = 0; results = []; misses = []; won = []; rose = []; added = { flags: 0, capitals: 0, find: 0 }; wins = []; bestBefore = run.best; back = 0; over = false; pause = false
     if (!asks.length && refresh) { go(home); return }
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
@@ -166,14 +170,21 @@
 
   function next() {
     clearTimeout(wait)
+    if (pause) { pause = false; ready(); return }
     if (!told && !ask?.meet) return
     if (at + 1 >= asks.length) { over = true; if (isAtlas(topic)) { if (today) finishToday(); wins = newWins(topic) }; return }
     at++
+    if (asks[at].retry && !asks[at - 1].retry) {
+      clearInterval(clock)
+      told = null; other = null; q = null; pause = true; toldAt = Date.now()
+      wait = setTimeout(next, 1900)
+      return
+    }
     ready()
   }
 
   /** Tap anywhere to move on, but not with the same tap that answered. */
-  const skip = () => { if (told && Date.now() - toldAt > 250) next() }
+  const skip = () => { if ((told || pause) && Date.now() - toldAt > 250) next() }
 
   function choose(i: number) {
     if (told || !q) return
@@ -230,12 +241,13 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what"><b>{today ? "Today's 10" : refresh ? 'Refresh' : mode === 'mix' ? 'Mix' : label}</b>{#if meeting}<span class="again">New to you</span>{:else if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : 'Whole world')}</span>{/if}</div>
-    {#if run.now >= 3 && !over && !meeting}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
-    {#if settings.timer && !over}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
-    <span class="muted of"><b>{Math.min(total, slotOf(ask?.first ?? at) + (meeting ? 2 : 1))}</b> / {total}</span>
+    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{today ? "Today's 10" : refresh ? 'Refresh' : mode === 'mix' ? 'Mix' : label}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : 'Whole world')}</span>{/if}</div>
+    {#if run.now >= 3 && !over && !meeting && !retrying}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
+    {#if settings.timer && !over && !pause}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
+    {#if retrying}{#if !pause}<span class="muted of"><b>{retries - (asks.length - 1 - at)}</b> / {retries}</span>{/if}
+    {:else}<span class="muted of"><b>{over ? total : Math.min(total, slotOf(at) + (meeting ? 2 : 1))}</b> / {total}</span>{/if}
   </div>
-  <SegBar {results} {total} asking={!ask?.retry && !meeting} />
+  <SegBar {results} {total} asking={!ask?.retry && !meeting} retrying={retrying && !pause ? slotOf(ask!.first!) : -1} />
 {/snippet}
 
 {#snippet verdict()}
@@ -256,6 +268,9 @@
     {:else if over}
       {@render head()}
       <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {added} {unit} again={today ? 'Another 10' : refresh && fadingLeft ? 'Refresh more' : 'Play again'} onAgain={() => (refresh && !fadingLeft ? go(roundLink(topic, topic === 'us' ? 'find' : 'today')) : start())} onDone={() => go(home)} />
+    {:else if pause}
+      {@render head()}
+      <div class="card ask break"><span class="count">{retries}</span><h1>to retry</h1><p class="muted">One more try {retries === 1 ? 'at it' : 'at each'}</p></div>
     {:else if meeting}
       <div class="card tight">{@render head()}</div>
       <Meet id={ask.item.id} focus={cfg?.answer === 'capital' ? 'capital' : cfg?.mode === 'globe-find' ? 'place' : 'flag'} onNext={next} />
@@ -300,6 +315,12 @@
   .run small { margin: 0; font-size: 12px; font-weight: 600; }
   @keyframes bump { from { transform: scale(1.25); } }
   .bare { padding: 0 !important; }
+  .redo { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; background: var(--amber); color: #2b1a00; border-radius: 99px; padding: 2px 12px 2px 9px; }
+  .redo .ic { width: 17px; height: 17px; stroke-width: 2.6; }
+  .break { animation: brk .3s cubic-bezier(.2, .9, .25, 1); }
+  .break .count { font-size: 112px; line-height: .95; font-weight: 700; letter-spacing: -.05em; color: var(--amber); }
+  .break p { font-size: 17px; }
+  @keyframes brk { from { transform: scale(.94); opacity: 0; } }
   .again { color: var(--accent); font-weight: 600; }
   .of { font-size: 17px; font-variant-numeric: tabular-nums; }
   .of b { font-size: 22px; color: var(--text); }

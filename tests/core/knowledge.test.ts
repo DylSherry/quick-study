@@ -102,18 +102,12 @@ describe('typing', () => {
 
 describe('a missed question comes back', () => {
   const asks = items.slice(0, 10).map((item) => ({ item, modeId: 'flags' }))
-  test('four questions later', () => {
-    const r = requeue(asks, 1)
-    expect(r).toHaveLength(11)
-    expect(r[5]).toMatchObject({ item: asks[1].item, retry: 1, first: 1 })
+  test('at the end, in the order you missed them', () => {
+    const r = requeue(requeue(asks, 1), 6)
+    expect(r.slice(0, 10)).toEqual(asks)
+    expect(r.slice(10)).toEqual([{ item: asks[1].item, modeId: 'flags', retry: true, first: 1 }, { item: asks[6].item, modeId: 'flags', retry: true, first: 6 }])
   })
-  test('at the end if the round is nearly over', () => expect(requeue(asks, 9)[10].item.id).toBe('c9'))
-  test('twice at most', () => {
-    const a = requeue(asks, 9), b = requeue(a, 10)
-    expect(b).toHaveLength(12)
-    expect(b[11]).toMatchObject({ retry: 2, first: 9 })
-    expect(requeue(b, 11)).toHaveLength(12)
-  })
+  test('once only', () => { const r = requeue(asks, 9); expect(requeue(r, 10)).toBe(r) })
 })
 
 test('week runs Monday to Sunday and marks played days', () => {

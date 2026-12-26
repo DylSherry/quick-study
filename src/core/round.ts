@@ -2,8 +2,8 @@ import { isDue, isYours, itemState, placeState, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
 import type { Item } from './questions'
 
-/** retry: which repeat this is. first: where the question was first asked. meet: a card to read, not a question. */
-export type Ask = { item: Item; modeId: string; retry?: number; first?: number; meet?: boolean }
+/** retry: a second try at a missed one. first: where the question was first asked. meet: a card to read, not a question. */
+export type Ask = { item: Item; modeId: string; retry?: boolean; first?: number; meet?: boolean }
 type Opts = { items: Item[]; topic: string; modes: string[]; progress: ProgressMap; now: number; n: number; rng: () => number }
 
 /** Typing a name is harder than spotting it, so mixed rounds only ask for it once the easy version is known. */
@@ -82,11 +82,8 @@ export function weave(asks: Ask[], isNew: (a: Ask) => boolean, rng: () => number
   return out
 }
 
-/** Put a missed question back in a few turns later, twice at most. */
+/** A missed question gets one more try, after everything else. */
 export function requeue(asks: Ask[], at: number): Ask[] {
-  const a = asks[at], retry = (a.retry ?? 0) + 1
-  if (retry > 2) return asks
-  const out = asks.slice()
-  out.splice(Math.min(at + 4, asks.length), 0, { item: a.item, modeId: a.modeId, retry, first: a.first ?? at })
-  return out
+  const a = asks[at]
+  return a.retry ? asks : [...asks, { item: a.item, modeId: a.modeId, retry: true, first: at }]
 }

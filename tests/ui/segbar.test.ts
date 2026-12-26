@@ -9,3 +9,6 @@ test('shows right, wrong, fixed, the current question and what is left', () => {
 test('no current marker while a missed question is being repeated', () => {
   expect(segs({ results: ['good', 'bad'], total: 4, asking: false })).toEqual(['good', 'bad', '', ''])
 })
+test('marks the missed question being retried', () => {
+  expect(segs({ results: ['good', 'bad', 'bad'], total: 3, asking: false, retrying: 1 })).toEqual(['good', 'bad retry', 'bad'])
+})

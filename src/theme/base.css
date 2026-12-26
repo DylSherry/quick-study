@@ -25,6 +25,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .segbar > .good { background: var(--good); }
 .segbar > .bad { background: var(--bad); }
 .segbar > .fixed { background: linear-gradient(90deg, var(--bad) 0 34%, var(--good) 34%); }
+.segbar > .retry { background: var(--amber); }
 .segbar > .now { background: var(--muted); }
 .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; flex: none; }
 .chip { flex: none; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
