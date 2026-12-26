@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { loadTopicIndex } from '../core/topics'
+  import { getAllTopics } from './topicStore'
   let { at }: { at: 'world' | 'states' | 'birds' } = $props()
-  const topics = loadTopicIndex(import.meta.env.BASE_URL).catch(() => [] as string[])
+  const topics = getAllTopics().then((l) => l.map((t) => t.manifest.id))
 </script>
 
 <header>

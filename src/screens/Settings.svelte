@@ -3,10 +3,15 @@
   import { days, saveBackup, restoreBackup } from '../lib/progress.svelte'
   import { guide, installed, shareApp, where } from '../lib/install.svelte'
   import { VERSION, BUILT, update, checkForUpdate } from '../lib/update.svelte'
+  import { onMount } from 'svelte'
+  import { offline, checkOffline, fillOffline } from '../lib/offline.svelte'
   import { dress } from '../lib/stage.svelte'
   const themes = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as const
   const set = (v: (typeof themes)[number][0]) => { settings.theme = v; saveSettings(); dress('world') }
   let note = $state('')
+  // Keep counting until everything is on the phone.
+  onMount(() => { checkOffline(); fillOffline(); const t = setInterval(() => { if (!offline.total || offline.saved < offline.total) checkOffline() }, 700); return () => clearInterval(t) })
+  const ready = $derived(offline.total > 0 && offline.saved >= offline.total)
   let shared = $state('')
   async function restore(e: Event & { currentTarget: HTMLInputElement }) {
     const f = e.currentTarget.files?.[0], input = e.currentTarget
@@ -30,6 +35,7 @@
     <div><button class="pill" onclick={async () => { if (await saveBackup()) note = where.startsWith('ios') ? 'Saved.' : 'Saved to your downloads.' }}>Save</button><label class="pill">Restore<input type="file" accept=".json,application/json,text/plain" onchange={restore} /></label></div>
     {#if note}<p class="muted" role="status">{note}</p>{/if}
   </div>
+  <div class="card row" role="status"><span><b>Offline</b><small class="muted">{ready ? 'Ready. Works without internet' : offline.none ? 'This browser needs internet' : offline.total ? `Saving ${offline.saved} of ${offline.total}. Keep the app open` : 'Getting ready'}</small></span>{#if ready}<svg class="ic" style="color:var(--good)" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg>{/if}</div>
   <a class="card row" href="#/credits"><b>Credits</b><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></a>
   <button class="ver muted" onclick={checkForUpdate}><b>Version {VERSION}</b><span>{BUILT}</span><span class="st" role="status">{update.note || 'Tap to check for updates'}</span></button>
 </section>

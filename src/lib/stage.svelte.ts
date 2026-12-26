@@ -111,6 +111,12 @@ async function outlines(id: AtlasId) {
   return new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1)
 }
 
+/** Try again once there's a connection, or the app is looked at again. */
+function whenBack(again: () => void) {
+  const go = () => { if (!navigator.onLine || document.hidden) return; removeEventListener('online', go); document.removeEventListener('visibilitychange', go); again() }
+  addEventListener('online', go); document.addEventListener('visibilitychange', go)
+}
+
 /** Put a map on the globe. Screens wait for 'ready', so none ever draws on the wrong one. */
 export async function useAtlas(id: AtlasId) {
   if (id === on) return
@@ -126,7 +132,7 @@ export async function useAtlas(id: AtlasId) {
     if (id === 'us') globe.jump(...NORTH_AMERICA)
     dress('world')
     stage.status = 'ready'
-  } catch (e) { console.error(e); if (on === id) stage.status = 'failed' }
+  } catch (e) { console.error(e); if (on === id) { stage.status = 'failed'; whenBack(() => { if (on === id && stage.status === 'failed') { on = from; useAtlas(id) } }) } }
 }
 
 export async function openGlobe(canvas: HTMLCanvasElement) {
@@ -154,5 +160,6 @@ export async function openGlobe(canvas: HTMLCanvasElement) {
   } catch (e) {
     console.error(e)
     stage.status = (e as Error).message === 'no-webgl' ? 'no-webgl' : 'failed'
+    if (stage.status === 'failed' && !globe) whenBack(() => openGlobe(canvas))
   }
 }

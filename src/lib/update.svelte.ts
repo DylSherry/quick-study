@@ -1,4 +1,5 @@
 import { registerSW } from 'virtual:pwa-register'
+import { fillOffline } from './offline.svelte'
 import { parseHash } from './router.svelte'
 
 declare const __VERSION__: string
@@ -15,6 +16,8 @@ const apply = () => { if (ready && !playing()) location.reload() }
 export function startUpdates() {
   registerSW({ immediate: true, onNeedReload: () => { ready = true; update.note = 'Updating…'; apply() } })
   addEventListener('hashchange', apply)
+  setTimeout(fillOffline, 4000)
+  addEventListener('online', fillOffline)
 }
 
 export async function checkForUpdate() {

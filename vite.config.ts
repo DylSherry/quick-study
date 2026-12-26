@@ -1,7 +1,34 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import pkg from './package.json' with { type: 'json' }
+
+/** Builds every topic's questions into the app, so there is nothing to load and nothing to go missing offline. */
+function topics(): Plugin {
+  const id = '\0virtual:topics', dir = 'public/topics', json = (f: string) => JSON.parse(readFileSync(f, 'utf8'))
+  return {
+    name: 'topics',
+    resolveId: (x) => (x === 'virtual:topics' ? id : undefined),
+    load(x) {
+      if (x !== id) return
+      const all = readdirSync(dir).filter((t) => existsSync(`${dir}/${t}/manifest.json`)).map((t) => { const manifest = json(`${dir}/${t}/manifest.json`); return [t, { manifest, items: json(`${dir}/${t}/${manifest.itemsFile}`) }] })
+      return `export default ${JSON.stringify(Object.fromEntries(all))}`
+    },
+  }
+}
+
+/** All the flags in one file, so a phone can save them in one go. */
+function flagPack(): Plugin {
+  return {
+    name: 'flag-pack',
+    apply: 'build',
+    generateBundle() {
+      const flags = (readdirSync('public/flags', { recursive: true }) as string[]).filter((f) => f.endsWith('.svg')).map((f) => [`flags/${f.replaceAll('\\', '/')}`, readFileSync(`public/flags/${f}`, 'utf8')])
+      this.emitFile({ type: 'asset', fileName: 'flags/all.json', source: JSON.stringify(Object.fromEntries(flags)) })
+    },
+  }
+}
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
@@ -9,8 +36,13 @@ export default defineConfig({
   define: { __VERSION__: JSON.stringify(pkg.version), __BUILT__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     svelte(),
+    topics(),
+    flagPack(),
     VitePWA({
       registerType: 'autoUpdate',
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
       manifest: {
         name: 'Quick Study',
         short_name: 'Quick Study',
@@ -24,8 +56,8 @@ export default defineConfig({
           { src: 'icons/globe-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,webp,json,png,bin}'],
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,svg,webp,png,bin,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),

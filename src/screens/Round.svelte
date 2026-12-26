@@ -233,7 +233,7 @@
   })
 
   onMount(() => {
-    getTopic(topic).then((x) => { t = x; start() }).catch(() => (problem = "This round didn't load. Check your connection and try again."))
+    getTopic(topic).then((x) => { t = x; start() }).catch(() => (problem = "This round doesn't exist."))
     return () => { clearInterval(clock); clearTimeout(wait) }
   })
 </script>
