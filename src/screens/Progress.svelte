@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { places, QUIZ_IDS, WORLD_MODES } from '../lib/stage.svelte'
+  import { ATLASES, type AtlasId } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { tally } from '../core/knowledge'
-  import { HUES } from '../globe/palette'
+  import { hue } from '../globe/palette'
   import { roundLink } from '../lib/router.svelte'
   import Medal from '../lib/Medal.svelte'
   import { levels, run } from '../lib/wins.svelte'
@@ -11,45 +11,47 @@
   import Week from '../lib/Week.svelte'
   import Nav from '../lib/Nav.svelte'
 
-  const M = WORLD_MODES, now = Date.now()
-  const modes = $derived([['flags', 'Flags', 'accent'], ['capitals', 'Capitals', 'amber'], ['find', 'Places', 'good']].map(([id, label, c]) => ({ id, label, c, ...tally(progress.data, 'geography', [id], QUIZ_IDS, now) })))
+  let { map }: { map: AtlasId } = $props()
+  // svelte-ignore state_referenced_locally
+  const { places, ids: all, modes: M, topic, hues, skills, title } = ATLASES[map], many = skills.length > 1, now = Date.now()
+  const modes = $derived(skills.map((k) => ({ ...k, ...tally(progress.data, topic, [k.id], all, now) })))
   // Only ever goes up. A typed answer is also recorded as a flag, so leave typing out or it counts twice.
-  const rights = $derived(Object.entries(progress.data).reduce((n, [k, p]) => (/^geography\/(flags|capitals|find)\//.test(k) ? n + p.right : n), 0))
-  const medals = $derived(levels())
-  const world = $derived(tally(progress.data, 'geography', M, QUIZ_IDS, now))
-  const conts = $derived(Object.keys(HUES).map((g) => {
-    const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', M, ids, now)
-    return { g, total: ids.length, have: t.have, bars: modes.map((m) => ({ c: m.c, k: tally(progress.data, 'geography', [m.id], ids, now).have / ids.length })) }
+  const rights = $derived(Object.entries(progress.data).reduce((n, [k, p]) => (skills.some((x) => k.startsWith(`${topic}/${x.id}/`)) ? n + p.right : n), 0))
+  const medals = $derived(levels(map))
+  const world = $derived(tally(progress.data, topic, M, all, now))
+  const conts = $derived(Object.keys(hues).map((g) => {
+    const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, topic, M, ids, now)
+    return { g, total: ids.length, have: t.have, bars: modes.map((m) => ({ c: many ? `var(--${m.c})` : hue(g), k: tally(progress.data, topic, [m.id], ids, now).have / ids.length })) }
   }))
 </script>
 
 <section class="screen scroll">
   <div class="bar-top"><h1>Progress</h1></div>
-  <div class="card rings">
+  {#if many}<div class="card rings">
     {#each modes as m (m.id)}
-      <a href={roundLink('geography', m.id)} aria-label="{m.label}: {m.have} of {QUIZ_IDS.length}. Play">
-        <Ring value={m.have / QUIZ_IDS.length} size={78} width={9} font={22} color="var(--{m.c})" track="var(--{m.c}-track)" text={String(m.have)} />
-        <span>{m.label}</span>
+      <a href={roundLink(topic, m.id)} aria-label="{m.plural}: {m.have} of {all.length}. Play">
+        <Ring value={m.have / all.length} size={78} width={9} font={22} color="var(--{m.c})" track="var(--{m.c}-track)" text={String(m.have)} />
+        <span>{m.plural}</span>
       </a>
     {/each}
-  </div>
-  <div class="card conts">
-    <div class="head"><h2>Your world</h2><span class="muted"><b>{world.have}</b> / {QUIZ_IDS.length}</span></div>
+  </div>{/if}
+  <div class={['card conts', { many }]}>
+    <div class="head"><h2>{title}</h2><span class="muted"><b>{world.have}</b> / {all.length}</span></div>
     {#each conts as c (c.g)}
-      <a href={roundLink('geography', 'mix', c.g)}>
+      <a href={roundLink(topic, many ? 'mix' : 'find', c.g)}>
         <b>{c.g}</b>
-        <span class="bars" aria-hidden="true">{#each c.bars as b (b.c)}<i><i style="width:{b.k ? Math.max(6, b.k * 100) : 0}%;background:var(--{b.c})"></i></i>{/each}</span>
+        <span class="bars" aria-hidden="true">{#each c.bars as b (b.c)}<i><i style="width:{b.k ? Math.max(6, b.k * 100) : 0}%;background:{b.c}"></i></i>{/each}</span>
         <span class="muted"><b>{c.have}</b> / {c.total}</span>
       </a>
     {/each}
   </div>
   <div class="card medals">
     {#each [3, 2, 1] as const as l (l)}<div><Medal level={l} size={40} /><b>{medals[l]}</b><span class="muted">{LEVEL_NAMES[l]}</span></div>{/each}
-    <p class="muted">Bronze: got it right. Silver: still knew it another day. Gold: flag, capital and place all silver.</p>
+    <p class="muted">Bronze: got it right. Silver: still knew it another day. {many ? 'Gold: flag, capital and place all silver.' : "Gold: it's stuck for weeks."}</p>
   </div>
   <div class="card best"><div><b>{rights}</b><span class="muted">Right answers</span></div><div><b>{run.best}</b><span class="muted">Best run</span></div></div>
   <Week />
-  <div class="dock"><Nav at="progress" /></div>
+  <div class="dock"><Nav at="progress" {map} /></div>
 </section>
 
 <style>
@@ -63,6 +65,8 @@
   .conts a { display: grid; grid-template-columns: 78px 1fr 56px; gap: 10px; align-items: center; min-height: 46px; font-size: 15px; }
   .bars { display: flex; flex-direction: column; gap: 4px; }
   .bars > i { height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .conts:not(.many) .bars > i { height: 9px; border-radius: 5px; }
+  .conts:not(.many) .bars i i { border-radius: 5px; }
   .bars i i { display: block; height: 100%; border-radius: 3px; }
   .conts a > b { font-weight: 600; }
   .conts a > .muted { text-align: right; font-variant-numeric: tabular-nums; }

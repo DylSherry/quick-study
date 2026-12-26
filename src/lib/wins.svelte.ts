@@ -1,6 +1,6 @@
 import { isYours, placeState, placeLevel, type Level } from '../core/knowledge'
 import { winsOf, worthShowing, COUNTS, STATE_COUNTS } from '../core/wins'
-import { ATLASES, QUIZ_IDS, WORLD_MODES, type AtlasId } from './stage.svelte'
+import { ATLASES, type AtlasId } from './stage.svelte'
 import { progress } from './progress.svelte'
 
 const RUN_KEY = 'study.run.v1'
@@ -23,9 +23,9 @@ export function newWins(id: AtlasId): string[] {
   return worthShowing(fresh)
 }
 
-export function levels(): Record<1 | 2 | 3, number> {
-  const out = { 1: 0, 2: 0, 3: 0 }, t = Date.now()
-  for (const id of QUIZ_IDS) { const l: Level = placeLevel(progress.data, 'geography', WORLD_MODES, id, t); if (l) out[l]++ }
+export function levels(id: AtlasId): Record<1 | 2 | 3, number> {
+  const out = { 1: 0, 2: 0, 3: 0 }, t = Date.now(), a = ATLASES[id]
+  for (const p of a.ids) { const l: Level = placeLevel(progress.data, a.topic, a.modes, p, t); if (l) out[l]++ }
   return out
 }
 

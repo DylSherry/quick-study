@@ -8,7 +8,6 @@
   import PlaySheet from './screens/PlaySheet.svelte'
   import Round from './screens/Round.svelte'
   import Birds from './screens/Birds.svelte'
-  import States from './screens/States.svelte'
   import Learn from './screens/Learn.svelte'
   import Settings from './screens/Settings.svelte'
   import Credits from './screens/Credits.svelte'
@@ -22,19 +21,18 @@
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); if (router.route.name !== 'round') dress('world') })
   const r = $derived(router.route)
   // Before the new screen appears, make sure the globe holds its map. A celebration keeps whichever is showing.
-  $effect.pre(() => { if (r.name !== 'party') useAtlas(r.name === 'states' || (r.name === 'round' && r.topic === 'us') ? 'us' : 'geography') })
-  $effect(() => { void router.run; if (r.name !== 'play') scrollTo(0, 0) })
+  $effect.pre(() => { if (r.name !== 'party') useAtlas(('map' in r && r.map === 'us') || (r.name === 'round' && r.topic === 'us') ? 'us' : 'geography') })
+  $effect(() => { void router.run; if (r.name !== 'play' && r.name !== 'explore') scrollTo(0, 0) })
 </script>
 
 <canvas {@attach (c) => { openGlobe(c) }} style:visibility={stage.shown && stage.status === 'ready' ? 'visible' : 'hidden'} aria-label="Globe. Drag to spin, pinch to zoom, tap a country."></canvas>
 
-{#if r.name === 'home' || r.name === 'play'}<Home />{#if r.name === 'play'}<PlaySheet />{/if}
-{:else if r.name === 'explore'}<Explore country={r.country} />
-{:else if r.name === 'progress'}<Progress />
+{#if r.name === 'home' || r.name === 'play'}{#key r.map}<Home map={r.map} />{#if r.name === 'play'}<PlaySheet map={r.map} />{/if}{/key}
+{:else if r.name === 'explore'}{#key r.map}<Explore map={r.map} place={r.place} open={r.open} />{/key}
+{:else if r.name === 'progress'}{#key r.map}<Progress map={r.map} />{/key}
 {:else if r.name === 'round'}{#key `${r.topic}/${r.mode}/${r.group}`}<Round topic={r.topic} mode={r.mode} group={r.group} />{/key}
 {:else if r.name === 'sprint'}{#key r.group}<Sprint group={r.group} />{/key}
 {:else if r.name === 'party'}{#key r.win}<Celebrate win={r.win} preview onNext={() => go('#/')} />{/key}
-{:else if r.name === 'states'}<States />
 {:else if r.name === 'birds'}<Birds />
 {:else if r.name === 'learn'}<Learn topic={r.topic} />
 {:else if r.name === 'settings'}<Settings />

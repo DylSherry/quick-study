@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { places, WORLD_MODES } from '../lib/stage.svelte'
+  import { ATLASES, type AtlasId } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { tally } from '../core/knowledge'
-  import { HUES, hue } from '../globe/palette'
+  import { hue } from '../globe/palette'
   import { todayPlan } from '../lib/plan'
-  import { go, roundLink } from '../lib/router.svelte'
+  import { go, roundLink, tabLink } from '../lib/router.svelte'
 
+  let { map }: { map: AtlasId } = $props()
+  // svelte-ignore state_referenced_locally
+  const { places, ids: all, modes: M, topic, hues: HUES, whole } = ATLASES[map], home = tabLink(map, 'home')
   const KEY = 'study.region.v1'
   let group = $state<string | null>((() => { try { const g = localStorage.getItem(KEY); return g && HUES[g] ? g : null } catch { return null } })())
   const pick = (g: string | null) => { group = g; try { localStorage.setItem(KEY, g ?? '') } catch { /* fine */ } }
@@ -18,31 +21,42 @@
     { id: 'mix', name: 'Mix', d: 'M4 7h3.500c5 0 4 10 9 10H20M4 17h3.500c2 0 3-1.500 3.700-3.300M13 10.300C13.700 8.500 14.700 7 16.500 7H20M17.500 4.500 20 7l-2.500 2.500M17.500 14.500 20 17l-2.500 2.500' },
     { id: 'sprint', name: 'Sprint', d: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 13V9M9.500 2.500h5M18.500 6.500l1.300-1.300' },
   ]
-  const started = $derived(WORLD_MODES.some((m) => tally(progress.data, 'geography', [m], places.filter((p) => p.id).map((p) => p.id!), Date.now()).have))
-  const have = (m: string) => tally(progress.data, 'geography', [m], ids, Date.now()).have
+  const count = (ms: string[], xs: string[]) => tally(progress.data, topic, ms, xs, Date.now()).have
+  const started = $derived(count(M, all) > 0)
+  const inGroup = (g: string) => places.filter((p) => p.group === g).map((p) => p.id!)
+  const have = (m: string) => count([m], ids)
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && go('#/')} />
-<button class="shade" aria-label="Close" onclick={() => go('#/')}></button>
+<svelte:window onkeydown={(e) => e.key === 'Escape' && go(home)} />
+<button class="shade" aria-label="Close" onclick={() => go(home)}></button>
 <div class="sheet" role="dialog" aria-modal="true" aria-label="Choose a round">
-  <div class="top"><h1>Play</h1><button class="round" aria-label="Close" onclick={() => go('#/')}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
-  <a class="big primary next" href={roundLink('geography', 'today')}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.500v13l10.500-6.500z" /></svg><span><b>{started ? 'Continue' : 'Start'}</b><small>{todayPlan()}</small></span></a>
-  <h2 class="muted">Or choose</h2>
+  <div class="top"><h1>Play</h1><button class="round" aria-label="Close" onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+  <a class="big primary next" href={roundLink(topic, 'today')}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.500v13l10.500-6.500z" /></svg><span><b>{started ? 'Continue' : 'Start'}</b><small>{todayPlan(map)}</small></span></a>
+  <h2 class="muted">{map === 'us' ? 'Or pick a region' : 'Or choose'}</h2>
+  {#if map === 'us'}
+  <div class="modes">
+    {#each Object.keys(HUES) as g (g)}
+      <a class="card" href={roundLink(topic, 'find', g)}><i class="dot" style="background:{hue(g)}"></i><span class="muted">{count(M, inGroup(g))} / {inGroup(g).length}</span><b>{g}</b></a>
+    {/each}
+  </div>
+  {:else}
   <div class="chips">
-    <button class="chip" aria-pressed={!group} onclick={() => pick(null)}>Whole world</button>
+    <button class="chip" aria-pressed={!group} onclick={() => pick(null)}>{whole}</button>
     {#each Object.keys(HUES) as g (g)}<button class="chip" aria-pressed={group === g} onclick={() => pick(g)}><i style="background:{hue(g)}"></i>{g}</button>{/each}
   </div>
   <div class="modes">
     {#each modes as m (m.id)}
-      <a class="card" href={m.id === 'sprint' ? `#/sprint${group ? `?group=${group}` : ''}` : roundLink('geography', m.id, group)}>
+      <a class="card" href={m.id === 'sprint' ? `#/sprint${group ? `?group=${group}` : ''}` : roundLink(topic, m.id, group)}>
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={m.d} /></svg>
         <span class="muted">{m.id === 'sprint' ? '60 s' : m.id === 'mix' ? 'All four' : `${have(m.id)} / ${ids.length}`}</span><b>{m.name}</b>
       </a>
     {/each}
   </div>
+  {/if}
 </div>
 
 <style>
+  .dot { width: 16px; height: 16px; margin: 6px 0; border-radius: 50%; }
   .shade { position: fixed; inset: 0; background: rgb(8 12 20 / .45); z-index: 5; animation: fade .2s; cursor: default; }
   .shade:active { transform: none !important; }
   .sheet { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; background: var(--bg); border-radius: 32px 32px 0 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; animation: up .32s cubic-bezier(.2, .9, .25, 1); }

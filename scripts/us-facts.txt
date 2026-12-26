@@ -1,0 +1,50 @@
+Alabama|Montgomery|5193088
+Alaska|Juneau|737270
+Arizona|Phoenix|7623818
+Arkansas|Little Rock|3114791
+California|Sacramento|39355309
+Colorado|Denver|6012561
+Connecticut|Hartford|3688496
+Delaware|Dover|1059952
+Florida|Tallahassee|23462518
+Georgia|Atlanta|11302748
+Hawaii|Honolulu|1432820
+Idaho|Boise|2029733
+Illinois|Springfield|12719141
+Indiana|Indianapolis|6973333
+Iowa|Des Moines|3238387
+Kansas|Topeka|2977220
+Kentucky|Frankfort|4606864
+Louisiana|Baton Rouge|4618189
+Maine|Augusta|1414874
+Maryland|Annapolis|6265347
+Massachusetts|Boston|7154084
+Michigan|Lansing|10127884
+Minnesota|Saint Paul|5830405
+Mississippi|Jackson|2954160
+Missouri|Jefferson City|6270541
+Montana|Helena|1144694
+Nebraska|Lincoln|2018006
+Nevada|Carson City|3282188
+New Hampshire|Concord|1415342
+New Jersey|Trenton|9548215
+New Mexico|Santa Fe|2125498
+New York|Albany|20002427
+North Carolina|Raleigh|11197968
+North Dakota|Bismarck|799358
+Ohio|Columbus|11900510
+Oklahoma|Oklahoma City|4123288
+Oregon|Salem|4273586
+Pennsylvania|Harrisburg|13059432
+Rhode Island|Providence|1114521
+South Carolina|Columbia|5570274
+South Dakota|Pierre|935094
+Tennessee|Nashville|7315076
+Texas|Austin|31709821
+Utah|Salt Lake City|3538904
+Vermont|Montpelier|644663
+Virginia|Richmond|8880107
+Washington|Olympia|8001020
+West Virginia|Charleston|1766147
+Wisconsin|Madison|5972787
+Wyoming|Cheyenne|588753

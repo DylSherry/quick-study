@@ -17,12 +17,16 @@ export const closeUp = (p: Place) => (p.dot && !p.id?.startsWith('us-') || !p.wi
 
 export const WORLD_MODES = ['flags', 'type', 'capitals', 'find']
 
+/** Something to know about a place. c: its colour in Progress. */
+export type Skill = { id: string; label: string; plural: string; c: string }
+const PLACE: Skill = { id: 'find', label: 'Place', plural: 'Places', c: 'good' }
 /** The maps the globe can show. They share nothing: own places, own progress, own celebrations. */
-type Atlas = { topic: string; places: Place[]; indexOf: Map<string | null, number>; ids: string[]; hues: Record<string, RGB>; modes: string[]; unit: string; near: number }
+type Atlas = { topic: string; places: Place[]; indexOf: Map<string | null, number>; ids: string[]; hues: Record<string, RGB>; modes: string[]; unit: string; near: number; title: string; whole: string; first: string; skills: Skill[] }
 export const usPlaces = states as Place[]
 export const ATLASES: Record<'geography' | 'us', Atlas> = {
-  geography: { topic: 'geography', places, indexOf, ids: QUIZ_IDS, hues: HUES, modes: WORLD_MODES, unit: 'countries', near: 1.6 },
-  us: { topic: 'us', places: usPlaces, indexOf: new Map(usPlaces.map((p, i) => [p.id, i])), ids: usPlaces.filter((p) => p.id).map((p) => p.id!), hues: STATE_HUES, modes: ['find'], unit: 'states', near: 2.6 },
+  geography: { topic: 'geography', places, indexOf, ids: QUIZ_IDS, hues: HUES, modes: WORLD_MODES, unit: 'countries', near: 1.6, title: 'Your world', whole: 'Whole world', first: 'Africa',
+    skills: [{ id: 'flags', label: 'Flag', plural: 'Flags', c: 'accent' }, { id: 'capitals', label: 'Capital', plural: 'Capitals', c: 'amber' }, PLACE] },
+  us: { topic: 'us', places: usPlaces, indexOf: new Map(usPlaces.map((p, i) => [p.id, i])), ids: usPlaces.filter((p) => p.id).map((p) => p.id!), hues: STATE_HUES, modes: ['find'], unit: 'states', near: 2.6, title: 'Your states', whole: 'All states', first: 'West', skills: [PLACE] },
 }
 export type AtlasId = keyof typeof ATLASES
 export const isAtlas = (t: string): t is AtlasId => t in ATLASES
@@ -54,12 +58,12 @@ export function dress(kind: 'world' | 'plain', skip: string[] = []) {
   globe.setColors((i) => { const { id, water } = a.places[i]; return water ? l.t.ocean : !id ? l.other : kind === 'plain' || skip.includes(id) ? l.land : worldColour(id, now) })
 }
 
-/** The continent to learn next: the one furthest along that still has countries you haven't started. */
-export function nextRegion(): string {
-  const now = Date.now()
-  let best = 'Africa', top = -1
-  for (const g of Object.keys(HUES)) {
-    const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, 'geography', WORLD_MODES, ids, now)
+/** The region to learn next: the one furthest along that still has places you haven't started. */
+export function nextRegion(id: AtlasId): string {
+  const now = Date.now(), a = ATLASES[id], groups = [a.first, ...Object.keys(a.hues).filter((g) => g !== a.first)]
+  let best = a.first, top = -1
+  for (const g of groups) {
+    const ids = a.places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, a.topic, a.modes, ids, now)
     const done = t.have / ids.length
     if (done < 1 && done > top) { best = g; top = done }
   }

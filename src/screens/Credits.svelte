@@ -8,6 +8,7 @@
   <div class="card">
     <p>Map: Natural Earth (public domain), via world-atlas</p>
     <p>US states: US Census Bureau (public domain), via us-atlas</p>
+    <p>Population: World Bank, World Development Indicators (CC BY 4.0), US Census Bureau and Natural Earth</p>
     <p>Flags: flag-icons by Lipis (MIT)</p>
     <p>Country codes: i18n-iso-countries (MIT)</p>
     <p>Font: Inter (SIL Open Font License)</p>

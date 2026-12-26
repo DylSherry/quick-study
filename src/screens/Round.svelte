@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { getTopic, quizModes, type LoadedTopic } from '../lib/topicStore'
-  import { stage, globe, dress, gained, nextRegion, viewGroup, closeUp, isAtlas, ATLASES } from '../lib/stage.svelte'
+  import { stage, globe, dress, gained, nextRegion, viewGroup, closeUp, isAtlas, ATLASES, type AtlasId } from '../lib/stage.svelte'
   import { progress, answer, finishToday } from '../lib/progress.svelte'
   import { settings } from '../lib/settings.svelte'
   import { asset } from '../lib/asset'
@@ -87,7 +87,7 @@
     const all = modeIds(t).filter((m) => m !== 'find' || canFind()), one = all.includes(mode)
     const items = group ? t.items.filter((i) => i.group === group) : t.items
     const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
-    asks = refresh ? refreshRound(o) : today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
+    asks = refresh ? refreshRound(o) : today ? todayRound({ ...o, region: map ? nextRegion(map.topic as AtlasId) : '' }) : buildRound(o)
     // Nobody can recall what they've never seen, so new ones get a card first.
     if (settings.intro && map) asks = weave(asks, unseen, Math.random)
     at = 0; results = []; misses = []; won = []; rose = []; added = { flags: 0, capitals: 0, find: 0 }; wins = []; bestBefore = run.best; back = 0; over = false; pause = false
@@ -172,7 +172,7 @@
     clearTimeout(wait)
     if (pause) { pause = false; ready(); return }
     if (!told && !ask?.meet) return
-    if (at + 1 >= asks.length) { over = true; if (isAtlas(topic)) { if (today) finishToday(); wins = newWins(topic) }; return }
+    if (at + 1 >= asks.length) { over = true; if (isAtlas(topic)) { if (today) finishToday(topic); wins = newWins(topic) }; return }
     at++
     if (asks[at].retry && !asks[at - 1].retry) {
       clearInterval(clock)
@@ -267,7 +267,7 @@
       {#key wins[0]}<div class="party"><Celebrate win={wins[0]} onNext={() => (wins = wins.slice(1))} /></div>{/key}
     {:else if over}
       {@render head()}
-      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {added} {unit} again={today ? 'Another 10' : refresh && fadingLeft ? 'Refresh more' : 'Play again'} onAgain={() => (refresh && !fadingLeft ? go(roundLink(topic, topic === 'us' ? 'find' : 'today')) : start())} onDone={() => go(home)} />
+      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {added} {unit} again={today ? 'Another 10' : refresh && fadingLeft ? 'Refresh more' : 'Play again'} onAgain={() => (refresh && !fadingLeft ? go(roundLink(topic, 'today')) : start())} onDone={() => go(home)} />
     {:else if pause}
       {@render head()}
       <div class="card ask break"><span class="count">{retries}</span><h1>to retry</h1><p class="muted">One more try {retries === 1 ? 'at it' : 'at each'}</p></div>

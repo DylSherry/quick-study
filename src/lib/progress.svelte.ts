@@ -1,5 +1,6 @@
 import { combine, pack, unpack } from '../core/backup'
 import { loadBests, saveBests } from './sprintBests'
+import type { MapId } from './router.svelte'
 import { dayKey } from '../core/days'
 import { loadProgress, saveProgress, type ProgressMap } from '../core/progressStore'
 import { recordAnswer, NEW_ITEM } from '../core/mastery'
@@ -9,7 +10,7 @@ export const progress: { data: ProgressMap } = $state({ data: loadProgress(local
 const get = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const put = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage full */ } }
 
-const DAYS_KEY = 'study.days.v1', TODAY_KEY = 'study.today.v1', BACKUP_KEY = 'study.backup.v1'
+const DAYS_KEY = 'study.days.v1', TODAY: Record<MapId, string> = { geography: 'study.today.v1', us: 'study.today.us.v1' }, BACKUP_KEY = 'study.backup.v1'
 function loadDays(): string[] {
   let saved: unknown = []
   try { saved = JSON.parse(get(DAYS_KEY) ?? '[]') } catch { /* start fresh */ }
@@ -17,7 +18,7 @@ function loadDays(): string[] {
   const seen = Object.values(progress.data).filter((p) => p.last > 0).map((p) => dayKey(new Date(p.last)))
   return [...new Set([...(Array.isArray(saved) ? saved.filter((d) => typeof d === 'string') : []), ...seen])].sort().slice(-400)
 }
-export const days: { list: string[]; tenDone: string; backup: string } = $state({ list: loadDays(), tenDone: get(TODAY_KEY) ?? '', backup: get(BACKUP_KEY) ?? '' })
+export const days: { list: string[]; tenDone: Record<MapId, string>; backup: string } = $state({ list: loadDays(), tenDone: { geography: get(TODAY.geography) ?? '', us: get(TODAY.us) ?? '' }, backup: get(BACKUP_KEY) ?? '' })
 
 const store = () => { saveProgress(localStorage, $state.snapshot(progress.data)); put(DAYS_KEY, JSON.stringify(days.list)) }
 
@@ -31,7 +32,7 @@ export function answer(key: string, correct: boolean) {
 /** Count today as played without touching what you know. */
 export const playedToday = () => { const d = dayKey(new Date()); if (!days.list.includes(d)) { days.list.push(d); store() } }
 
-export const finishToday = () => { days.tenDone = dayKey(new Date()); put(TODAY_KEY, days.tenDone) }
+export const finishToday = (map: MapId) => { days.tenDone[map] = dayKey(new Date()); put(TODAY[map], days.tenDone[map]) }
 
 export function downloadBackup() {
   const now = new Date(), url = URL.createObjectURL(new Blob([pack({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list), sprint: loadBests() }, now)], { type: 'application/json' }))

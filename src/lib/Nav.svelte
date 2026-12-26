@@ -1,19 +1,20 @@
 <script lang="ts">
-  let { at }: { at: 'home' | 'explore' | 'progress' } = $props()
+  import { tabLink, type MapId } from './router.svelte'
+  let { at, map }: { at: 'home' | 'explore' | 'progress'; map: MapId } = $props()
   const tabs = [
-    { id: 'home', label: 'Home', href: '#/', d: 'M4 10.6 12 4l8 6.600V19a1 1 0 0 1-1 1h-4.500v-5.500h-5V20H5a1 1 0 0 1-1-1z' },
-    { id: 'explore', label: 'Explore', href: '#/explore', d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3.500 3 3.500 15 0 18M12 3c-3.500 3-3.500 15 0 18' },
-    { id: 'progress', label: 'Progress', href: '#/progress', d: 'M5 20v-6M12 20V5M19 20v-9' },
-  ]
+    { id: 'home', label: 'Home', d: 'M4 10.6 12 4l8 6.600V19a1 1 0 0 1-1 1h-4.500v-5.500h-5V20H5a1 1 0 0 1-1-1z' },
+    { id: 'explore', label: 'Explore', d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3.500 3 3.500 15 0 18M12 3c-3.500 3-3.500 15 0 18' },
+    { id: 'progress', label: 'Progress', d: 'M5 20v-6M12 20V5M19 20v-9' },
+  ] as const
 </script>
 
 <nav aria-label="Main">
   <div class="tabs">
     {#each tabs as t (t.id)}
-      <a href={t.href} aria-current={at === t.id ? 'page' : undefined}><svg class={['ic', { fill: t.id === 'home' && at === 'home' }]} viewBox="0 0 24 24" aria-hidden="true"><path d={t.d} /></svg>{t.label}</a>
+      <a href={tabLink(map, t.id)} aria-current={at === t.id ? 'page' : undefined}><svg class={['ic', { fill: t.id === 'home' && at === 'home' }]} viewBox="0 0 24 24" aria-hidden="true"><path d={t.d} /></svg>{t.label}</a>
     {/each}
   </div>
-  <a class="play" href="#/play"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 3.500v17a1 1 0 0 0 1.500.9l14-8.500a1 1 0 0 0 0-1.800l-14-8.500A1 1 0 0 0 6 3.500z" /></svg>Play</a>
+  <a class="play" href={tabLink(map, 'play')}><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 3.500v17a1 1 0 0 0 1.500.9l14-8.500a1 1 0 0 0 0-1.800l-14-8.500A1 1 0 0 0 6 3.500z" /></svg>Play</a>
 </nav>
 
 <style>

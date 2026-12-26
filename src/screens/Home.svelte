@@ -1,54 +1,56 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { stage, globe, dress, gained, places, indexOf, QUIZ_IDS, WORLD_MODES, worldColour } from '../lib/stage.svelte'
+  import { stage, globe, dress, gained, viewGroup, worldColour, ATLASES, type AtlasId } from '../lib/stage.svelte'
   import { progress, days } from '../lib/progress.svelte'
   import { dayKey } from '../core/days'
   import { todayPlan } from '../lib/plan'
   import Refresh from '../lib/Refresh.svelte'
   import { tally } from '../core/knowledge'
-  import { go, roundLink } from '../lib/router.svelte'
+  import { go, roundLink, placeLink } from '../lib/router.svelte'
   import TopBar from '../lib/TopBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Ring from '../lib/Ring.svelte'
   import Week from '../lib/Week.svelte'
   import Nav from '../lib/Nav.svelte'
 
-  const now = Date.now()
-  const all = $derived(tally(progress.data, 'geography', WORLD_MODES, QUIZ_IDS, now))
-  const done = $derived(days.tenDone === dayKey(new Date()))
-  const plan = $derived(todayPlan())
+  let { map }: { map: AtlasId } = $props()
+  // svelte-ignore state_referenced_locally
+  const { places, indexOf, ids, modes, topic, unit, title } = ATLASES[map], now = Date.now()
+  const all = $derived(tally(progress.data, topic, modes, ids, now))
+  const done = $derived(days.tenDone[map] === dayKey(new Date()))
+  const plan = $derived(todayPlan(map))
 
   let timers: ReturnType<typeof setTimeout>[] = []
   $effect(() => {
     if (stage.status !== 'ready' || !globe) return
-    const g = globe, won = gained.splice(0)
-    g.onTap = (i) => { if (i >= 0 && places[i].id) go(`#/explore?c=${places[i].id}`) }
+    const g = globe, won = gained.splice(0).filter((id) => indexOf.has(id))
+    g.onTap = (i) => { if (i >= 0 && places[i].id) go(placeLink(map, places[i].id)) }
     g.select(-1)
     untrack(() => dress('world', won))
     if (won.length) {
       // Fly to what you just won and colour it in, one country at a time.
-      g.flyTo(indexOf.get(won[0])!, 1)
+      if (map === 'us') viewGroup(null); else g.flyTo(indexOf.get(won[0])!, 1)
       won.forEach((id, k) => timers.push(setTimeout(() => g.paint(indexOf.get(id)!, worldColour(id), true), 700 + k * 260)))
-    } else g.level(1)
+    } else viewGroup(null)
     return () => { g.onTap = () => {}; timers.forEach(clearTimeout); timers = [] }
   })
   onMount(() => () => timers.forEach(clearTimeout))
 </script>
 
 <section class="screen over">
-  <TopBar at="world" />
+  <TopBar at={map === 'us' ? 'states' : 'world'} />
   <div class="count">
-    <div><h1>Your world</h1>{#if all.fading.length}<Refresh n={all.fading.length} topic="geography" />{:else}<p class="muted">countries so far</p>{/if}</div>
-    <p class="n"><b>{all.have}</b><span class="muted">/ {QUIZ_IDS.length}</span></p>
+    <div><h1>{title}</h1>{#if all.fading.length}<Refresh n={all.fading.length} {topic} />{:else}<p class="muted">{unit} so far</p>{/if}</div>
+    <p class="n"><b>{all.have}</b><span class="muted">/ {ids.length}</span></p>
   </div>
   <GlobeSlot />
-  <a class="card go" href={roundLink('geography', 'today')}>
+  <a class="card go" href={roundLink(topic, 'today')}>
     <Ring value={done ? 1 : 0} color="var(--good)" track={done ? 'var(--good-track)' : 'var(--accent-track)'} text={done ? '' : '10'} tick={done} />
     <span class="t"><b>{done ? 'Done for today' : "Today's 10"}</b><span class="muted">{done ? 'Another 10 if you like' : plan}</span></span>
     <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
   </a>
   <div class="wk"><Week /></div>
-  <Nav at="home" />
+  <Nav at="home" {map} />
 </section>
 
 <style>
