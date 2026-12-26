@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { stage, globe, dress, gained, viewGroup, worldColour, ATLASES, type AtlasId } from '../lib/stage.svelte'
-  import { progress, days } from '../lib/progress.svelte'
+  import { progress, days, backupDue } from '../lib/progress.svelte'
   import { dayKey } from '../core/days'
   import { todayPlan } from '../lib/plan'
   import Refresh from '../lib/Refresh.svelte'
@@ -11,6 +11,7 @@
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Ring from '../lib/Ring.svelte'
   import Week from '../lib/Week.svelte'
+  import BackupCard from '../lib/BackupCard.svelte'
   import Nav from '../lib/Nav.svelte'
 
   let { map }: { map: AtlasId } = $props()
@@ -19,6 +20,8 @@
   const all = $derived(tally(progress.data, topic, modes, ids, now))
   const done = $derived(days.tenDone[map] === dayKey(new Date()))
   const plan = $derived(todayPlan(map))
+
+  let remind = $state(backupDue())
 
   let timers: ReturnType<typeof setTimeout>[] = []
   $effect(() => {
@@ -49,7 +52,7 @@
     <span class="t"><b>{done ? 'Done for today' : "Today's 10"}</b><span class="muted">{done ? 'Another 10 if you like' : plan}</span></span>
     <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
   </a>
-  <div class="wk"><Week /></div>
+  {#if remind}<BackupCard onDone={() => (remind = false)} />{:else}<div class="wk"><Week /></div>{/if}
   <Nav at="home" {map} />
 </section>
 

@@ -14,6 +14,8 @@
   import Celebrate from './screens/Celebrate.svelte'
   import Sprint from './screens/Sprint.svelte'
   import Install from './screens/Install.svelte'
+  import Welcome from './screens/Welcome.svelte'
+  import { welcome } from './lib/welcome.svelte'
   import { guide } from './lib/install.svelte'
   import { go } from './lib/router.svelte'
 
@@ -27,7 +29,8 @@
 
 <canvas {@attach (c) => { openGlobe(c) }} style:visibility={stage.shown && stage.status === 'ready' ? 'visible' : 'hidden'} aria-label="Globe. Drag to spin, pinch to zoom, tap a country."></canvas>
 
-{#if r.name === 'home' || r.name === 'play'}{#key r.map}<Home map={r.map} />{#if r.name === 'play'}<PlaySheet map={r.map} />{/if}{/key}
+{#if r.name === 'home' && r.map === 'geography' && welcome.open && !guide.open}<Welcome />
+{:else if r.name === 'home' || r.name === 'play'}{#key r.map}<Home map={r.map} />{#if r.name === 'play'}<PlaySheet map={r.map} />{/if}{/key}
 {:else if r.name === 'explore'}{#key r.map}<Explore map={r.map} place={r.place} open={r.open} />{/key}
 {:else if r.name === 'progress'}{#key r.map}<Progress map={r.map} />{/key}
 {:else if r.name === 'round'}{#key `${r.topic}/${r.mode}/${r.group}`}<Round topic={r.topic} mode={r.mode} group={r.group} />{/key}

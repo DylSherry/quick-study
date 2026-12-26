@@ -2,6 +2,8 @@ import { combine, pack, unpack } from '../core/backup'
 import { loadBests, saveBests } from './sprintBests'
 import type { MapId } from './router.svelte'
 import { dayKey } from '../core/days'
+import { shouldRemind } from '../core/reminder'
+import { platform } from '../core/install'
 import { loadProgress, saveProgress, type ProgressMap } from '../core/progressStore'
 import { recordAnswer, NEW_ITEM } from '../core/mastery'
 
@@ -22,11 +24,16 @@ export const days: { list: string[]; tenDone: Record<MapId, string>; backup: str
 
 const store = () => { saveProgress(localStorage, $state.snapshot(progress.data)); put(DAYS_KEY, JSON.stringify(days.list)) }
 
+const where = platform(navigator.userAgent, navigator.maxTouchPoints)
+let asked = false
+/** Ask the browser not to clear this away when space runs low. Firefox would interrupt with a question, so leave it. */
+function keep() { if (asked || /Firefox/.test(navigator.userAgent)) return; asked = true; navigator.storage?.persist?.().catch(() => {}) }
+
 export function answer(key: string, correct: boolean) {
   progress.data[key] = recordAnswer(progress.data[key] ?? NEW_ITEM, correct, Date.now())
   const today = dayKey(new Date())
   if (!days.list.includes(today)) days.list.push(today)
-  store()
+  store(); keep()
 }
 
 /** Count today as played without touching what you know. */
@@ -34,13 +41,26 @@ export const playedToday = () => { const d = dayKey(new Date()); if (!days.list.
 
 export const finishToday = (map: MapId) => { days.tenDone[map] = dayKey(new Date()); put(TODAY[map], days.tenDone[map]) }
 
-export function downloadBackup() {
-  const now = new Date(), url = URL.createObjectURL(new Blob([pack({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list), sprint: loadBests() }, now)], { type: 'application/json' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: `quick-study-backup-${dayKey(now)}.json` })
+/** Resolves to true once saved, or false if they backed out. */
+export async function saveBackup(): Promise<boolean> {
+  const now = new Date(), name = `quick-study-backup-${dayKey(now)}.json`
+  const file = new File([pack({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list), sprint: loadBests() }, now)], name, { type: 'application/json' })
+  // An iPhone app on the home screen can't download, but it can hand the file to Files or iCloud.
+  if (where.startsWith('ios') && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }) } catch (e) { if ((e as Error).name === 'AbortError') return false; download(file) }
+  } else download(file)
+  days.backup = dayKey(now); put(BACKUP_KEY, days.backup)
+  return true
+}
+function download(file: File) {
+  const url = URL.createObjectURL(file), a = Object.assign(document.createElement('a'), { href: url, download: file.name })
   document.body.append(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  days.backup = dayKey(now); put(BACKUP_KEY, days.backup)
 }
+
+const LATER_KEY = 'study.backup.later.v1'
+export const remindLater = () => put(LATER_KEY, dayKey(new Date()))
+export const backupDue = () => shouldRemind({ learned: Object.values(progress.data).filter((p) => p.right > 0).length, played: days.list, saved: days.backup, later: get(LATER_KEY) ?? '', today: dayKey(new Date()) })
 
 export async function restoreBackup(file: File) {
   const s = combine({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list), sprint: loadBests() }, unpack(await file.text()))

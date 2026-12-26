@@ -58,6 +58,11 @@ export function dress(kind: 'world' | 'plain', skip: string[] = []) {
   globe.setColors((i) => { const { id, water } = a.places[i]; return water ? l.t.ocean : !id ? l.other : kind === 'plain' || skip.includes(id) ? l.land : worldColour(id, now) })
 }
 
+const START_KEY = 'study.start.v1'
+try { const g = localStorage.getItem(START_KEY); if (g && HUES[g]) ATLASES.geography.first = g } catch { /* default */ }
+/** Begin with this continent. */
+export function startIn(g: string) { ATLASES.geography.first = g; try { localStorage.setItem(START_KEY, g) } catch { /* fine */ } }
+
 /** The region to learn next: the one furthest along that still has places you haven't started. */
 export function nextRegion(id: AtlasId): string {
   const now = Date.now(), a = ATLASES[id], groups = [a.first, ...Object.keys(a.hues).filter((g) => g !== a.first)]

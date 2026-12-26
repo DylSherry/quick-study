@@ -1,7 +1,7 @@
 <script lang="ts">
   import { settings, saveSettings } from '../lib/settings.svelte'
-  import { days, downloadBackup, restoreBackup } from '../lib/progress.svelte'
-  import { guide, installed, shareApp } from '../lib/install.svelte'
+  import { days, saveBackup, restoreBackup } from '../lib/progress.svelte'
+  import { guide, installed, shareApp, where } from '../lib/install.svelte'
   import { VERSION, BUILT, update, checkForUpdate } from '../lib/update.svelte'
   import { dress } from '../lib/stage.svelte'
   const themes = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as const
@@ -27,7 +27,7 @@
   {#if !installed}<button class="card row wide" onclick={() => (guide.open = true)}><b>Add to home screen</b><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>{/if}
   <div class="card back">
     <span><b>Backup</b><small class="muted">{when}</small></span>
-    <div><button class="pill" onclick={() => { downloadBackup(); note = 'Saved to your downloads.' }}>Save</button><label class="pill">Restore<input type="file" accept=".json,application/json,text/plain" onchange={restore} /></label></div>
+    <div><button class="pill" onclick={async () => { if (await saveBackup()) note = where.startsWith('ios') ? 'Saved.' : 'Saved to your downloads.' }}>Save</button><label class="pill">Restore<input type="file" accept=".json,application/json,text/plain" onchange={restore} /></label></div>
     {#if note}<p class="muted" role="status">{note}</p>{/if}
   </div>
   <a class="card row" href="#/credits"><b>Credits</b><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></a>
