@@ -9,10 +9,10 @@
   import { progress, answer, finishToday } from '../lib/progress.svelte'
   import { settings } from '../lib/settings.svelte'
   import { asset } from '../lib/asset'
-  import { go } from '../lib/router.svelte'
+  import { go, roundLink } from '../lib/router.svelte'
   import { quizFlag } from '../core/quizFlags'
   import { itemState, placeState, placeLevel, tally, LEVEL_NAMES, type Level } from '../core/knowledge'
-  import { buildRound, todayRound, requeue, weave, type Ask } from '../core/round'
+  import { buildRound, todayRound, refreshRound, requeue, weave, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
   import SegBar, { type Mark } from '../lib/SegBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
@@ -47,6 +47,8 @@
   let back = $state(0)
   let rose = $state<(Won & { level: Level })[]>([])
   let wins = $state<string[]>([])
+  let added = $state<Record<string, number>>({ flags: 0, capitals: 0, find: 0 })
+  const SKILL: Record<string, string> = { flags: 'Flag', capitals: 'Capital', find: 'Place' }
   let bestBefore = 0
   let over = $state(false)
   let left = $state(0)
@@ -60,7 +62,8 @@
 
   const ask = $derived(asks[at] as Ask | undefined)
   const cfg = $derived(t?.manifest.modes.find((m) => m.id === ask?.modeId))
-  const today = $derived(mode === 'today' || mode === 'refresh')
+  const today = $derived(mode === 'today')
+  const refresh = $derived(mode === 'refresh')
   const total = $derived(asks.filter((a) => !a.retry && !a.meet).length)
   const slotOf = (i: number) => asks.slice(0, i + 1).filter((a) => !a.retry && !a.meet).length - 1
   const meeting = $derived(!!ask?.meet && !over)
@@ -71,6 +74,7 @@
   const pic = (i: Ask['item']) => (i.flag ? String(i.flag) : i.photo ? String(i.photo) : null)
   const label = $derived(cfg?.label === 'Photo ID' ? 'Birds' : (cfg?.label ?? ''))
   const modeIds = (x: LoadedTopic) => quizModes(x.manifest).map((m) => m.id)
+  const fadingLeft = $derived(over && refresh && map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).fading.length : 0)
   const canFind = () => stage.status !== 'no-webgl' && stage.status !== 'failed'
 
   function start() {
@@ -79,10 +83,11 @@
     const all = modeIds(t).filter((m) => m !== 'find' || canFind()), one = all.includes(mode)
     const items = group ? t.items.filter((i) => i.group === group) : t.items
     const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
-    asks = today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
+    asks = refresh ? refreshRound(o) : today ? todayRound({ ...o, region: topic === 'geography' ? nextRegion() : '' }) : buildRound(o)
     // Nobody can recall what they've never seen, so new ones get a card first.
     if (settings.intro && map) asks = weave(asks, unseen, Math.random)
-    at = 0; results = []; misses = []; won = []; rose = []; wins = []; bestBefore = run.best; back = 0; over = false
+    at = 0; results = []; misses = []; won = []; rose = []; added = { flags: 0, capitals: 0, find: 0 }; wins = []; bestBefore = run.best; back = 0; over = false
+    if (!asks.length && refresh) { go(home); return }
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
     for (const a of asks) { const p = pic(a.item); if (p) { new Image().src = asset(p); new Image().src = asset(quizFlag(a.item.id, p)) } }
@@ -118,6 +123,7 @@
     const { item, modeId } = ask, ms = modeIds(t), name = String(item.name), now = Date.now()
     const before = placeState(progress.data, topic, ms, item.id, now)
     const seen = ms.some((m) => progress.data[`${topic}/${m}/${item.id}`]?.right)
+    const firstOfSkill = topic === 'geography' && !!SKILL[modeId] && !progress.data[`${topic}/${modeId}/${item.id}`]?.right
     const was = placeLevel(progress.data, topic, ms, item.id, now)
     answer(`${topic}/${modeId}/${item.id}`, ok)
     // Repeats of a missed question neither build a run nor break one.
@@ -137,6 +143,8 @@
       if (was && level > was) { rose.push({ ...w, level }); text = LEVEL_NAMES[level] }
       else if (!seen) { won.push(w); text = topic === 'birds' ? 'New bird' : topic === 'us' ? 'New state' : 'New country' }
       else if (before !== after && ['fading', 'lost'].includes(before)) back++
+      // Something new about a country you already have.
+      if (seen && firstOfSkill) { added[modeId]++; text ||= `+ ${SKILL[modeId]}` }
       if (map && after !== before && !gained.includes(item.id)) gained.push(item.id)
     } else {
       const wrong = t.items.find((x) => x.id !== item.id && String(cfg?.answer === 'capital' ? x.capital : x.name) === given)
@@ -222,7 +230,7 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what"><b>{today ? "Today's 10" : mode === 'mix' ? 'Mix' : label}</b>{#if meeting}<span class="again">New to you</span>{:else if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : 'Whole world')}</span>{/if}</div>
+    <div class="what"><b>{today ? "Today's 10" : refresh ? 'Refresh' : mode === 'mix' ? 'Mix' : label}</b>{#if meeting}<span class="again">New to you</span>{:else if ask?.retry && !over}<span class="again">Try again</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : 'Whole world')}</span>{/if}</div>
     {#if run.now >= 3 && !over && !meeting}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
     <span class="muted of"><b>{Math.min(total, slotOf(ask?.first ?? at) + (meeting ? 2 : 1))}</b> / {total}</span>
@@ -247,7 +255,7 @@
       {#key wins[0]}<div class="party"><Celebrate win={wins[0]} onNext={() => (wins = wins.slice(1))} /></div>{/key}
     {:else if over}
       {@render head()}
-      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {unit} again={today ? 'Another 10' : 'Play again'} onAgain={start} onDone={() => go(home)} />
+      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {added} {unit} again={today ? 'Another 10' : refresh && fadingLeft ? 'Refresh more' : 'Play again'} onAgain={() => (refresh && !fadingLeft ? go(roundLink(topic, topic === 'us' ? 'find' : 'today')) : start())} onDone={() => go(home)} />
     {:else if meeting}
       <div class="card tight">{@render head()}</div>
       <Meet id={ask.item.id} focus={cfg?.answer === 'capital' ? 'capital' : cfg?.mode === 'globe-find' ? 'place' : 'flag'} onNext={next} />

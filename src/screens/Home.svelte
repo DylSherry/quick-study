@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { stage, globe, dress, gained, places, indexOf, nextRegion, QUIZ_IDS, WORLD_MODES, worldColour } from '../lib/stage.svelte'
+  import { stage, globe, dress, gained, places, indexOf, QUIZ_IDS, WORLD_MODES, worldColour } from '../lib/stage.svelte'
   import { progress, days } from '../lib/progress.svelte'
   import { dayKey } from '../core/days'
-  import { todayRound } from '../core/round'
-  import type { Item } from '../core/questions'
+  import { todayPlan } from '../lib/plan'
+  import Refresh from '../lib/Refresh.svelte'
   import { tally } from '../core/knowledge'
   import { go, roundLink } from '../lib/router.svelte'
   import TopBar from '../lib/TopBar.svelte'
@@ -16,12 +16,7 @@
   const now = Date.now()
   const all = $derived(tally(progress.data, 'geography', WORLD_MODES, QUIZ_IDS, now))
   const done = $derived(days.tenDone === dayKey(new Date()))
-  // What today's ten will hold, so the card can say so before you start.
-  const plan = $derived.by(() => {
-    const r = todayRound({ items: places.filter((p) => p.id) as unknown as Item[], topic: 'geography', modes: WORLD_MODES, progress: progress.data, now, n: 10, rng: () => 0.5, region: nextRegion() })
-    const old = r.filter((a) => WORLD_MODES.some((m) => progress.data[`geography/${m}/${a.item.id}`])).length
-    return old === 0 ? `New countries in ${nextRegion()}` : old === r.length ? `${old} to revise` : `${old} to revise, ${r.length - old} new`
-  })
+  const plan = $derived(todayPlan())
 
   let timers: ReturnType<typeof setTimeout>[] = []
   $effect(() => {
@@ -43,7 +38,7 @@
 <section class="screen over">
   <TopBar at="world" />
   <div class="count">
-    <div><h1>Your world</h1><p class="muted">countries so far</p></div>
+    <div><h1>Your world</h1>{#if all.fading.length}<Refresh n={all.fading.length} topic="geography" />{:else}<p class="muted">countries so far</p>{/if}</div>
     <p class="n"><b>{all.have}</b><span class="muted">/ {QUIZ_IDS.length}</span></p>
   </div>
   <GlobeSlot />

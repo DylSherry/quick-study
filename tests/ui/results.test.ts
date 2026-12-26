@@ -10,6 +10,10 @@ test('lists each miss with the right answer and what you said', () => {
   expect(screen.getByText('Peru: Lima')).toBeTruthy()
   expect(screen.getByText('You said Quito')).toBeTruthy()
 })
+test('says which capitals, flags and places were added', () => {
+  render(Results, { props: { ...base, misses: [], added: { flags: 0, capitals: 3, find: 1 } } })
+  expect(screen.getByText('3 capitals, 1 place added')).toBeTruthy()
+})
 test('one new country is singular', () => {
   render(Results, { props: { ...base, misses: [], won: [{ id: 'ke', name: 'Kenya', image: null }] } })
   expect(screen.getByText('1 new country')).toBeTruthy()

@@ -24,6 +24,20 @@ describe('levels', () => {
     for (let i = 0; i < 40; i++) p = recordAnswer(p, true, t0 + i * 60_000)
     expect(levelOf(p, t0 + DAY / 4)).toBe(1)
   })
+  test('a country is only gold once its flag, capital and place are all silver', () => {
+    const { p } = climb(8), once = climb(1).p, twice = climb(2).p, M = ['flags', 'type', 'capitals', 'find'], at = (o: Record<string, ItemProgress>) => placeLevel(Object.fromEntries(Object.entries(o).map(([m, v]) => [`g/${m}/ke`, { ...v, last: t0 }])), 'g', M, 'ke', t0)
+    expect(at({ flags: p, type: p })).toBe(2)
+    expect(at({ flags: p, capitals: p })).toBe(2)
+    expect(at({ flags: p, capitals: twice, find: once })).toBe(2)
+    expect(at({ flags: twice, capitals: twice, find: twice })).toBe(3)
+    expect(at({ capitals: once })).toBe(1)
+    expect(at({})).toBe(0)
+  })
+  test('with only one thing to learn, gold means it has stuck for weeks', () => {
+    const { p } = climb(8)
+    expect(placeLevel({ 'us/find/tx': p }, 'us', ['find'], 'tx', p.last)).toBe(3)
+    expect(placeLevel({ 'us/find/tx': climb(2).p }, 'us', ['find'], 'tx', climb(2).p.last)).toBe(2)
+  })
   test('a forgotten country has no level, and the best mode counts', () => {
     const { p } = climb(3)
     expect(levelOf(p, t0 + 400 * DAY)).toBe(0)

@@ -8,13 +8,14 @@
   import { go, roundLink } from '../lib/router.svelte'
   import TopBar from '../lib/TopBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
+  import Refresh from '../lib/Refresh.svelte'
   import Medal from '../lib/Medal.svelte'
 
   const { places, indexOf, ids, hues, modes } = ATLASES.us, now = Date.now()
   let group = $state<string | null>(null)
   let sel = $state(-1)
   const inGroup = $derived(places.filter((p) => p.id && (!group || p.group === group)).map((p) => p.id!))
-  const have = $derived(tally(progress.data, 'us', modes, inGroup, now).have)
+  const t = $derived(tally(progress.data, 'us', modes, inGroup, now)), have = $derived(t.have)
   const p = $derived(sel >= 0 ? places[sel] : null)
   const level = $derived(p?.id ? placeLevel(progress.data, 'us', modes, p.id, now) : 0)
 
@@ -43,7 +44,7 @@
 <section class="screen over">
   <TopBar at="states" />
   <div class="count">
-    <div><h1>{group ?? 'US states'}</h1><p class="muted">{group ? 'states' : 'states so far'}</p></div>
+    <div><h1>{group ?? 'US states'}</h1>{#if !group && t.fading.length}<Refresh n={t.fading.length} topic="us" />{:else}<p class="muted">{group ? 'states' : 'states so far'}</p>{/if}</div>
     <p class="n"><b>{have}</b><span class="muted">/ {inGroup.length}</span></p>
   </div>
   <div class="chips">

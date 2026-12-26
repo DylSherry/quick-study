@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest'
 import { placeState, tally } from '../../src/core/knowledge'
 import { NEW_ITEM, recordAnswer } from '../../src/core/mastery'
-import { buildRound, todayRound, requeue } from '../../src/core/round'
+import { buildRound, todayRound, refreshRound, requeue } from '../../src/core/round'
 import { weekOf, dayKey } from '../../src/core/days'
 import { seededRng, type Item } from '../../src/core/questions'
 
@@ -61,6 +61,27 @@ describe("today's ten", () => {
   })
 })
 
+describe('refreshing', () => {
+  const o = (progress: Record<string, any>) => ({ ...base, modes: ['flags', 'type', 'capitals'], progress, rng: seededRng(4) })
+  test('asks only about countries that are fading, nearest to lost first, ten at most', () => {
+    const p: Record<string, any> = { 'g/flags/c0': known(0), 'g/flags/c1': known(60), 'g/flags/c2': start(1) }
+    for (let i = 10; i < 25; i++) p[`g/flags/c${i}`] = known(4 + (i % 8))
+    const r = refreshRound(o(p)), age = (id: string) => 4 + (Number(id.slice(1)) % 8)
+    expect(r).toHaveLength(10)
+    for (const a of r) expect(Number(a.item.id.slice(1))).toBeGreaterThanOrEqual(10)
+    const left = Object.keys(p).map((k) => k.split('/')[2]).filter((id) => Number(id.slice(1)) >= 10 && !r.some((a) => a.item.id === id))
+    expect(Math.min(...r.map((a) => age(a.item.id)))).toBeGreaterThanOrEqual(Math.max(...left.map(age)))
+  })
+  test('asks for the thing that is fading, and spotting rather than typing', () => {
+    expect(refreshRound(o({ 'g/capitals/c1': known(5) })).map((a) => a.modeId)).toEqual(['capitals'])
+    expect(refreshRound(o({ 'g/flags/c1': known(5), 'g/type/c1': known(5) })).map((a) => a.modeId)).toEqual(['flags'])
+  })
+  test('one right answer brings a country back to full colour', () => {
+    const p = { 'g/flags/c1': known(5) }
+    expect(placeState({ 'g/flags/c1': recordAnswer(p['g/flags/c1'], true, t0) }, 'g', ['flags'], 'c1', t0)).toBe('known')
+  })
+  test('nothing fading, nothing to ask', () => expect(refreshRound(o({ 'g/flags/c1': known(0) }))).toEqual([]))
+})
 describe('typing', () => {
   test('one lucky answer that has faded does not unlock typing', () => {
     const r = buildRound({ ...base, modes: ['flags', 'type'], items: items.slice(0, 1), progress: { 'g/flags/c0': start(5) }, rng: seededRng(1) })

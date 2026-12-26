@@ -58,12 +58,18 @@ export function tally(progress: ProgressMap, topic: string, modes: string[], ids
   return t
 }
 
-/** 0 none, 1 bronze (got it right), 2 silver (still knew it another day), 3 gold (holds for three weeks or more). */
+/** For one skill. 0 none, 1 bronze (got it right), 2 silver (still knew it another day), 3 gold (holds for three weeks or more). */
 export type Level = 0 | 1 | 2 | 3
 export const LEVEL_NAMES = ['', 'Bronze', 'Silver', 'Gold']
 export function levelOf(p: ItemProgress | undefined, now: number): Level {
   if (!isYours(itemState(p, now))) return 0
   return p!.days < 2 ? 1 : p!.gap >= 21 ? 3 : 2
 }
-export const placeLevel = (progress: ProgressMap, topic: string, modes: string[], id: string, now: number) =>
-  Math.max(...modes.map((m) => levelOf(progress[`${topic}/${m}/${id}`], now))) as Level
+/** Typing a name is a harder way to show you know the flag, not a separate thing to know. */
+export const skillsOf = (modes: string[]) => modes.filter((m) => m !== 'type')
+/** Bronze and silver come from any one skill. Gold means all of them (flag, capital and place) are silver. */
+export function placeLevel(progress: ProgressMap, topic: string, modes: string[], id: string, now: number): Level {
+  const ls = skillsOf(modes).map((m) => levelOf(progress[`${topic}/${m}/${id}`], now))
+  if (ls.length === 1) return ls[0]
+  return ls.every((l) => l >= 2) ? 3 : (Math.min(2, Math.max(...ls)) as Level)
+}

@@ -1,4 +1,4 @@
-import { isDue, isYours, itemState, urgency } from './knowledge'
+import { isDue, isYours, itemState, placeState, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
 import type { Item } from './questions'
 
@@ -51,6 +51,18 @@ export function todayRound(o: Opts & { region: string }): Ask[] {
   const step = fresh.findIndex((a) => NEEDS[a.modeId])
   if (step > 0) fresh.unshift(...fresh.splice(step, 1))
   return mix(fill(o.n, MAX_OLD.today, old, fresh, rest))
+}
+
+/** Only what is fading, closest to being lost first. */
+export function refreshRound(o: Opts): Ask[] {
+  const at = (id: string, m: string) => o.progress[`${o.topic}/${m}/${id}`]
+  const out = o.items.filter((i) => placeState(o.progress, o.topic, o.modes, i.id, o.now) === 'fading').map((item) => {
+    const ms = o.modes.filter((m) => itemState(at(item.id, m), o.now) === 'fading'), easy = ms.filter((m) => !NEEDS[m])
+    const u = (m: string) => urgency(at(item.id, m), o.now)
+    const modeId = (easy.length ? easy : ms).sort((a, b) => u(a) - u(b))[0]
+    return { item, modeId, u: u(modeId) }
+  })
+  return out.sort((a, b) => b.u - a.u).slice(0, o.n).map(({ item, modeId }) => ({ item, modeId }))
 }
 
 /**
