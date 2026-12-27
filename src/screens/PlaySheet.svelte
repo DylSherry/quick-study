@@ -2,6 +2,7 @@
   import { ATLASES, askable, type AtlasId } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { tally, trickyCount } from '../core/knowledge'
+  import LearnCard from '../lib/LearnCard.svelte'
   import { hue } from '../globe/palette'
   import { todayPlan } from '../lib/plan'
   import { go, roundLink, tabLink } from '../lib/router.svelte'
@@ -19,10 +20,11 @@
     { id: 'type', name: 'Type the name', d: 'M3 7h18v10H3zM7 10.500h.01M10.500 10.500h.01M14 10.500h.01M17.500 10.500h.01M8.500 14h7' },
     { id: 'capitals', name: 'Capitals', d: 'M4 20h16M5.500 17V10M10 17V10M14 17V10M18.500 17V10M4 9.500 12 4l8 5.500z' },
     { id: 'find', name: 'Find', d: 'M12 21s7-6 7-11.500a7 7 0 0 0-14 0C5 15 12 21 12 21zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z' },
+    { id: 'hard', name: 'Find, no clues', d: 'M12 21s7-6 7-11.500a7 7 0 0 0-14 0C5 15 12 21 12 21zM9.500 9.500h5' },
     { id: 'outlines', name: 'Shapes', d: 'M8 4l6 1 5 4-1.500 5 1 4-6 2-3-3.500L4.500 15 6 10z' },
     { id: 'sprint', name: 'Sprint', d: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 13V9M9.500 2.500h5M18.500 6.500l1.300-1.300' },
     { id: 'mix', name: 'Mix', d: 'M4 7h3.500c5 0 4 10 9 10H20M4 17h3.500c2 0 3-1.500 3.700-3.300M13 10.300C13.700 8.500 14.700 7 16.500 7H20M17.500 4.500 20 7l-2.500 2.500M17.500 14.500 20 17l-2.500 2.500' },
-  ].filter((m) => m.id === 'mix' || (m.id === 'sprint' ? map === 'geography' : M.includes(m.id)))
+  ].filter((m) => m.id === 'mix' || (m.id === 'sprint' ? map === 'geography' : m.id === 'hard' ? map === 'elements' : M.includes(m.id)))
   const tricky = $derived(trickyCount(progress.data, topic, M, all, Date.now())), here = $derived(group ? trickyCount(progress.data, topic, M, ids, Date.now()) : tricky)
   const TARGET = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 12h.01'
   const count = (ms: string[], xs: string[]) => tally(progress.data, topic, ms, xs, Date.now()).have
@@ -36,6 +38,7 @@
 <div class="sheet" role="dialog" aria-modal="true" aria-label="Choose a round">
   <div class="top"><h1>Play</h1><button class="round" aria-label="Close" onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
   <a class="big primary next" href={roundLink(topic, 'today')}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.500v13l10.500-6.500z" /></svg><span><b>{started ? 'Continue' : 'Start'}</b><small>{todayPlan(map)}</small></span></a>
+  {#if map === 'elements'}<LearnCard />{/if}
   <h2 class="muted">{map === 'us' ? 'Or pick a region' : 'Or choose'}</h2>
   {#snippet hard(n: number, g: string | null, wide: boolean)}
     <a class={['card', { wide, none: !n }]} href={n ? roundLink(topic, 'tricky', g) : undefined} aria-disabled={!n}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={TARGET} /></svg><span class="muted">{n ? `${n} to beat` : 'None here'}</span><b>Tricky ones</b></a>
@@ -57,7 +60,7 @@
       {#if m.id === 'mix' && tricky}{@render hard(here, group, false)}{/if}
       <a class={['card', { wide: m.id === 'mix' && (modes.length + (tricky ? 1 : 0)) % 2 }]} href={m.id === 'sprint' ? `#/sprint${group ? `?group=${group}` : ''}` : roundLink(topic, m.id, group)}>
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={m.d} /></svg>
-        <span class="muted">{m.id === 'sprint' ? '60 s' : m.id === 'mix' ? 'All of them' : have(m.id)}</span><b>{m.name}</b>
+        <span class="muted">{m.id === 'sprint' ? '60 s' : m.id === 'mix' ? 'All of them' : m.id === 'hard' ? 'Hard' : have(m.id)}</span><b>{m.name}</b>
       </a>
     {/each}
   </div>

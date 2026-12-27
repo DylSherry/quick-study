@@ -20,6 +20,9 @@ export class Table {
   progress = 0
   /** Off while finding: only elements that have been painted show what they are. */
   labels = true
+  /** Labels shown while the rest are off, and empty squares waiting for an answer. '?' marks the one being asked. */
+  private marks = new Map<number, string>()
+  private holes = new Set<number>()
   onTap: (place: number) => void = () => {}
   onCrowd: (() => boolean) | null = null
   onLean: (l: Lean) => void = () => {}
@@ -59,17 +62,25 @@ export class Table {
     this.listen()
   }
   setTheme(t: Theme) { this.theme = t; this.wake() }
-  setColors(f: (i: number) => RGB) { this.colours = this.places.map((_, i) => f(i)); this.told.clear(); this.pops.clear(); this.wake() }
+  setColors(f: (i: number) => RGB) { this.colours = this.places.map((_, i) => f(i)); this.told.clear(); this.pops.clear(); this.marks = new Map(); this.holes.clear(); this.wake() }
+  /** What to show while labels are off. */
+  mark(marks: Map<number, string>, holes: Iterable<number> = []) { this.marks = marks; this.holes = new Set(holes); this.wake() }
+  /** Showing what it is, so not an answer. */
+  isMarked(i: number) { return !this.labels && this.marks.has(i) && this.marks.get(i) !== '?' }
   /** Colour one in and show what it is. */
-  paint(i: number, c: RGB, _fromCentre = false) { this.colours[i] = c; this.told.add(i); this.pops.set(i, 0); this.wake(false) }
+  paint(i: number, c: RGB, _fromCentre = false) { this.colours[i] = c; this.told.add(i); this.holes.delete(i); this.marks.delete(i); this.pops.set(i, 0); this.wake(false) }
   select(i: number) { this.active = i; this.wake() }
   flyTo(i: number, zoom = this.zoom) { const [x, y] = this.places[i].center!; this.go(x - 0.5, y - 0.5, zoom) }
   /** Frame these cells. */
-  show(is: number[]) {
+  show(is: number[], most = 2.4) {
+    this.framed = null
     const xs = is.map((i) => this.places[i].center![0]), ys = is.map((i) => this.places[i].center![1]), c = this.fit()
     const x0 = Math.min(...xs) - 1, x1 = Math.max(...xs), y0 = Math.min(...ys) - 1, y1 = Math.max(...ys)
-    this.go((x0 + x1) / 2, (y0 + y1) / 2, Math.min(this.frame.w / ((x1 - x0 + 1) * c.w), this.frame.h / ((y1 - y0 + 0.6) * c.h), 2.4))
+    this.go((x0 + x1) / 2, (y0 + y1) / 2, Math.min(this.frame.w / ((x1 - x0 + 1) * c.w), this.frame.h / ((y1 - y0 + 0.6) * c.h), most))
+    this.framed = { is, most }
   }
+  /** The cells being framed, so they stay framed when the space around them changes. */
+  private framed: { is: number[]; most: number } | null = null
   level(zoom = 1) { this.go(COLS / 2, ROWS / 2, zoom) }
   /** Straight back to the whole table, for when nobody is looking. */
   rest() { this.land(); this.vel = [0, 0]; this.zoom = 1; this.hold(); this.wake() }
@@ -79,9 +90,9 @@ export class Table {
     const n = { x: f.x, y: f.y, w: f.w ?? f.r * 2, h: f.h ?? f.r * 2 }, o = this.frame
     if (n.x === o.x && n.y === o.y && n.w === o.w && n.h === o.h) return
     // The card below can change size mid-glide: carry on to the same spot in the new space.
-    const goal = this.fly?.b
+    const goal = this.fly?.b, framed = this.framed
     this.land(); this.frame = n; this.hold(); this.wake()
-    if (goal) this.go(goal[0], goal[1], goal[2])
+    if (framed) this.show(framed.is, framed.most); else if (goal) this.go(goal[0], goal[1], goal[2])
   }
   resize(cssW: number, devW: number, devH: number) {
     this.land(true)
@@ -101,7 +112,7 @@ export class Table {
     this.cx = side(this.frame.w, c.w, COLS, this.cx); this.cy = side(this.frame.h, c.h, ROWS, this.cy)
   }
   private go(x: number, y: number, z: number) {
-    this.land(); this.vel = [0, 0]
+    this.land(); this.vel = [0, 0]; this.framed = null
     const now = [this.cx, this.cy, this.zoom]
     // Aim for a spot that can really be reached, so the glide ends softly instead of hitting an edge.
     ;[this.cx, this.cy, this.zoom] = [x, y, z]; this.hold()
@@ -150,9 +161,16 @@ export class Table {
       const t = this.pops.get(i), grow = t === undefined ? 0 : Math.sin(Math.PI * t) * 0.3
       if (grow) { x -= (w * grow) / 2; y -= (h * grow) / 2; w *= 1 + grow; h *= 1 + grow }
       const col = this.colours[i], plain = Math.max(...col) - Math.min(...col) < 40
+      if (this.holes.has(i)) {
+        const o = Math.max(1, c.w * 0.045) * k, asked = this.marks.get(i) === '?'
+        g.fillStyle = css(this.theme.surface); g.beginPath(); g.roundRect(x, y, w, h, rad); g.fill()
+        g.lineWidth = asked ? o * 1.6 : o; g.strokeStyle = asked ? css(this.theme.accent) : css(ink(this.theme.page), 0.45); g.beginPath(); g.roundRect(x + o / 2, y + o / 2, w - o, h - o, rad); g.stroke()
+        if (asked) { const s = Math.min(w * 0.62, h * 0.5); g.font = `700 ${s}px Inter, system-ui, sans-serif`; g.textAlign = 'center'; g.fillStyle = css(this.theme.accent); g.fillText('?', x + w / 2, y + h / 2 + s * 0.36) }
+        continue
+      }
       g.fillStyle = css(col); g.beginPath(); g.roundRect(x, y, w, h, rad); g.fill()
       if (i === this.active) { const o = Math.max(1.5, c.w * 0.05) * k; g.lineWidth = o; g.strokeStyle = css(ink(this.theme.page)); g.beginPath(); g.roundRect(x - o / 2, y - o / 2, w + o, h + o, rad + o / 2); g.stroke() }
-      const known = this.labels || this.told.has(i), big = c.w >= FINGER, e = this.places[i]
+      const known = this.labels || this.told.has(i) || this.marks.has(i), big = c.w >= FINGER, e = this.places[i]
       g.fillStyle = css(ink(col), plain && i !== this.active ? 0.62 : 1); g.textAlign = 'center'; g.textBaseline = 'alphabetic'
       if (known) {
         const s = Math.min(w * (big ? 0.44 : 0.58), h * 0.42), name = c.w >= 58
@@ -172,7 +190,7 @@ export class Table {
   /** A picture at this zoom, reused as long as the table still looks the same. */
   private shot(n: number, zoom: number): Shot {
     const f = this.fit(), c = { w: f.w * zoom, h: f.h * zoom }, W = (COLS + EDGE * 2) * c.w, H = (ROWS + EDGE * 2) * c.h, k = Math.min(this.dpr, SHOT_MAX / W)
-    const key = [c.w, c.h, k, this.labels, this.active, [...this.told], this.colours.join(';'), this.fonts].join('|')
+    const key = [c.w, c.h, k, this.labels, this.active, [...this.told], [...this.marks].join(), [...this.holes], this.colours.join(';'), this.fonts].join('|')
     const old = this.shots[n]
     if (old?.key === key) return old
     const e = old?.c ?? document.createElement('canvas')
@@ -245,12 +263,14 @@ export class Table {
   /** The cell under a finger, or the nearest if it only just missed. */
   pick(x: number, y: number): number {
     if (Math.abs(y - this.frame.y) > this.frame.h / 2 + 10) return -1
-    let best = 12, at = -1
+    let best = 12, at = -1, open = this.cell().w * 0.45, gap = -1
     this.places.forEach((_, i) => {
       const b = this.box(i), d = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h))
       if (d < best) { best = d; at = i }
+      if (!this.isMarked(i) && d < open) { open = d; gap = i }
     })
-    return at
+    // A tap that only just caught a labelled square was meant for the empty one beside it.
+    return at >= 0 && this.isMarked(at) && gap >= 0 ? gap : at
   }
   /** How far to zoom in before a tap can be trusted, or 0 if it already can. */
   crowd(x: number, y: number): number { return this.cell().w >= FINGER || this.pick(x, y) < 0 ? 0 : 46 / this.fit().w }
@@ -270,7 +290,7 @@ export class Table {
       if (this.touches.size >= 2) return
       try { c.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
       if (!this.touches.size) { travel = Math.hypot(...this.vel) > 0.08 || (this.fly && this.along < 0.85) ? 99 : 0; start = e.timeStamp; pinched = false; trail = [] } else pinched = true
-      this.land(); this.vel = [0, 0]
+      this.land(); this.vel = [0, 0]; this.framed = null
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.wake()
     })
     c.addEventListener('pointermove', (e) => {

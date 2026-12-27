@@ -13,6 +13,7 @@
   import Week from '../lib/Week.svelte'
   import BackupCard from '../lib/BackupCard.svelte'
   import Nav from '../lib/Nav.svelte'
+  import LearnCard from '../lib/LearnCard.svelte'
 
   let { map }: { map: AtlasId } = $props()
   // svelte-ignore state_referenced_locally
@@ -47,6 +48,7 @@
     <p class="n"><b>{all.have}</b><span class="muted">/ {ids.length}</span></p>
   </div>
   <GlobeSlot />
+  {#if map === 'elements'}<LearnCard />{/if}
   <a class="card go" href={roundLink(topic, 'today')}>
     <Ring value={done ? 1 : 0} color="var(--good)" track={done ? 'var(--good-track)' : 'var(--accent-track)'} text={done ? '' : '10'} tick={done} />
     <span class="t"><b>{done ? 'Done for today' : "Today's 10"}</b><span class="muted">{done ? 'Another 10 if you like' : plan}</span></span>

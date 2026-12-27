@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { stage, globe, dress, closeUp, atlas, elements } from '../lib/stage.svelte'
+  import { stage, globe, dress, closeUp, atlas, elements, showAll } from '../lib/stage.svelte'
   import { hue } from '../globe/palette'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Flag from '../lib/Flag.svelte'
@@ -12,7 +12,7 @@
   $effect(() => {
     if (stage.status !== 'ready' || !globe) return
     const g = globe, i = indexOf.get(id)!
-    untrack(() => { g.onTap = () => {}; g.select(-1); dress('plain'); g.flyTo(i, closeUp(p)) })
+    untrack(() => { g.onTap = () => {}; g.select(-1); dress('plain'); if (el) showAll(); g.flyTo(i, closeUp(p)) })
     // Light it up as the globe arrives.
     const t = setTimeout(() => { g.paint(i, HUES[p.group!], true); g.select(i) }, 420)
     return () => clearTimeout(t)

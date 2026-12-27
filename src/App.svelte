@@ -10,6 +10,8 @@
   import Round from './screens/Round.svelte'
   import Birds from './screens/Birds.svelte'
   import Learn from './screens/Learn.svelte'
+  import Path from './screens/Path.svelte'
+  import Lesson from './screens/Lesson.svelte'
   import Settings from './screens/Settings.svelte'
   import Credits from './screens/Credits.svelte'
   import Celebrate from './screens/Celebrate.svelte'
@@ -38,6 +40,8 @@
 {:else if r.name === 'explore'}{#key r.map}<Explore map={r.map} place={r.place} open={r.open} />{/key}
 {:else if r.name === 'progress'}{#key r.map}<Progress map={r.map} />{/key}
 {:else if r.name === 'round'}{#key `${r.topic}/${r.mode}/${r.group}`}<Round topic={r.topic} mode={r.mode} group={r.group} />{/key}
+{:else if r.name === 'path'}<Path />
+{:else if r.name === 'lesson'}{#key r.n}<Lesson n={r.n} />{/key}
 {:else if r.name === 'sprint'}{#key r.group}<Sprint group={r.group} />{/key}
 {:else if r.name === 'party'}{#key r.win}<Celebrate win={r.win} preview onNext={() => go('#/')} />{/key}
 {:else if r.name === 'birds'}<Birds />

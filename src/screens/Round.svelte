@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { getTopic, quizModes, type LoadedTopic } from '../lib/topicStore'
-  import { stage, globe, dress, gained, nextRegion, viewGroup, closeUp, isAtlas, ATLASES, type AtlasId } from '../lib/stage.svelte'
+  import { stage, globe, dress, gained, nextRegion, viewGroup, closeUp, isAtlas, showLandmarks, ATLASES, type AtlasId } from '../lib/stage.svelte'
   import { progress, answer, finishToday } from '../lib/progress.svelte'
   import { settings } from '../lib/settings.svelte'
   import { asset } from '../lib/asset'
@@ -31,6 +31,9 @@
 
   let { topic, mode, group }: { topic: string; mode: string; group: string | null } = $props()
   const LEN = 10
+  /** Finding with nothing labelled. */
+  // svelte-ignore state_referenced_locally
+  const blank = mode === 'hard', kind = blank ? 'find' : mode
   // svelte-ignore state_referenced_locally
   const map = isAtlas(topic) ? ATLASES[topic] : null
   const elem = !!map?.flat, places = map?.places ?? [], HUES = map?.hues ?? {}
@@ -93,9 +96,9 @@
   function start() {
     if (!t) return
     clearTimeout(wait)
-    const all = modeIds(t).filter((m) => (m !== 'find' || canFind()) && (m !== 'outlines' || shapes)), one = all.includes(mode)
+    const all = modeIds(t).filter((m) => (m !== 'find' || canFind()) && (m !== 'outlines' || shapes)), one = all.includes(kind)
     const items = group ? t.items.filter((i) => i.group === group) : t.items
-    const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
+    const o = { items, topic, modes: one ? [kind] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
     asks = refresh ? refreshRound(o) : tricky ? trickyRound(o) : today ? todayRound({ ...o, region: map ? nextRegion(map.topic as AtlasId) : '' }) : buildRound(o)
     // Nobody can recall what they've never seen, so new ones get a card first.
     if (settings.intro && map) asks = weave(asks, unseen, Math.random)
@@ -241,12 +244,12 @@
     untrack(() => {
       g.select(-1); dress('plain')
       // Coming from cards, step back so the globe doesn't give the answer away.
-      if (elem) viewGroup(null)
+      if (elem) { if (!blank) showLandmarks(asks[at].item.id); viewGroup(null) }
       else if (at === 0 || asks[at - 1]?.meet) viewGroup(group)
       else if (topic === 'us') { if (g.zoom > 3.6 && !group) viewGroup(null) }
       else { const rest = group ? VIEWS[group][2] : 1.4; if (g.zoom > rest * 1.5) group ? viewGroup(group) : g.zoomTo(rest) }
     })
-    g.onTap = (i) => { if (told) skip(); else if (i >= 0 && places[i].id) settle(places[i].id === asks[at].item.id, places[i].name) }
+    g.onTap = (i) => { if (told) skip(); else if (i >= 0 && places[i].id && !('isMarked' in g && g.isMarked(i))) settle(places[i].id === asks[at].item.id, places[i].name) }
     g.onCrowd = () => { if (told) { skip(); return false } hint = 'Now tap it'; return true }
     hint = ''
     return () => { g.onTap = () => {}; g.onCrowd = null }
@@ -261,7 +264,7 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{today ? "Today's 10" : refresh ? 'Refresh' : tricky ? 'Tricky ones' : mode === 'mix' ? 'Mix' : label}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
+    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{today ? "Today's 10" : refresh ? 'Refresh' : tricky ? 'Tricky ones' : mode === 'mix' ? 'Mix' : blank ? 'Find, no clues' : label}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
     {#if run.now >= 3 && !over && !meeting && !retrying}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over && !pause}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
     {#if retrying}{#if !pause}<span class="muted of"><b>{retries - (asks.length - 1 - at)}</b> / {retries}</span>{/if}

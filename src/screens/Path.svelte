@@ -1,0 +1,40 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { LESSONS, isDone, nextLesson } from '../core/lessons'
+  import { progress } from '../lib/progress.svelte'
+  import { elements } from '../lib/stage.svelte'
+  import { hue } from '../globe/palette'
+  import { lessonLink } from '../lib/router.svelte'
+  const by = new Map(elements.map((e) => [e.id, e]))
+  const next = $derived(nextLesson(progress.data)), done = $derived(LESSONS.filter((l) => isDone(progress.data, l)).length)
+  // Start where you left off.
+  onMount(() => { if (next > 2) document.querySelector('.now')?.scrollIntoView({ block: 'center' }) })
+</script>
+
+<section class="screen scroll">
+  <div class="bar-top"><a class="round" href="#/elements" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a><h1>Learn</h1><span class="muted n"><b>{done}</b> / {LESSONS.length}</span></div>
+  {#each LESSONS as l, i (l.title)}
+    {@const ok = isDone(progress.data, l)}
+    <a class={['card', { now: i === next, ok }]} href={lessonLink(i)}>
+      <span class="dot">{#if ok}<svg class="ic" viewBox="0 0 24 24" aria-label="Done"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg>{:else}{i + 1}{/if}</span>
+      <span class="t"><b>{l.title}</b><span class="syms">{#each l.ids as id (id)}<i style="--c:{hue(by.get(id)!.group)}">{by.get(id)!.symbol}</i>{/each}</span></span>
+      <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </a>
+  {/each}
+</section>
+
+<style>
+  .scroll { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .n { font-size: 17px; padding-right: 4px; }
+  .n b { font-size: 22px; color: var(--text); }
+  .card { display: flex; align-items: center; gap: 14px; padding: 13px 14px; }
+  .now { box-shadow: 0 0 0 2.500px var(--accent), var(--shadow); }
+  .dot { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); font-weight: 700; }
+  .now .dot { background: var(--accent); color: var(--on-accent); }
+  .ok .dot { background: var(--good); color: var(--on-good); }
+  .dot .ic { stroke-width: 3; }
+  .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  .t b { font-size: 17px; }
+  .syms { display: flex; gap: 5px; }
+  .syms i { font-style: normal; font-weight: 700; font-size: 14px; min-width: 33px; text-align: center; padding: 3px 5px; border-radius: 8px; background: color-mix(in srgb, var(--c) 24%, transparent); }
+</style>

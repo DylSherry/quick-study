@@ -4,6 +4,7 @@ import { Globe, type Frame, type Lean, type Place, type RGB } from '../globe/eng
 import { Table, type Cell } from '../globe/table'
 import topics from 'virtual:topics'
 import { canAsk } from '../core/round'
+import { landmarks } from '../core/lessons'
 import { HUES, STATE_HUES, FAMILY_HUES, LOOKS, VIEWS, NORTH_AMERICA, mix } from '../globe/palette'
 import data from '../globe/places.json'
 import states from '../globe/us.json'
@@ -76,6 +77,26 @@ export function dress(kind: 'world' | 'plain', skip: string[] = []) {
   }
   globe.setColors((i) => { const { id, water } = a.places[i]; return water ? l.t.ocean : !id ? l.other : kind === 'plain' || skip.includes(id) ? l.land : worldColour(id, now) })
 }
+
+/** Meeting one: everything around it is labelled. */
+export function showAll() { if (globe instanceof Table) globe.mark(new Map(elements.map((e, i) => [i, e.symbol]))) }
+/** Finding: elements you know stay labelled, as something to go by. */
+export function showLandmarks(target: string) {
+  if (!(globe instanceof Table)) return
+  const see = landmarks(elements as { id: string; center: [number, number] }[], progress.data, target, Date.now(), Math.random)
+  globe.mark(new Map(elements.flatMap((e, i) => (see.has(e.id!) ? [[i, e.symbol] as [number, string]] : []))))
+}
+/** A lesson: the group in full colour, the rest faint, and empty squares to fill. */
+export function lessonBoard(group: string[], holes: string[], ask: string | null) {
+  if (!(globe instanceof Table)) return
+  const l = look(), at = (id: string) => ATLASES.elements.indexOf.get(id)!
+  globe.setTheme(l.t); globe.labels = false; globe.select(-1)
+  globe.setColors((i) => { const e = elements[i], h = FAMILY_HUES[e.group]; return group.includes(e.id!) ? h : mix(h, l.t.tick, 0.2) })
+  const marks = new Map(elements.flatMap((e, i) => (holes.includes(e.id!) ? [] : [[i, e.symbol] as [number, string]])))
+  if (ask) marks.set(at(ask), '?')
+  globe.mark(marks, holes.map(at))
+}
+export const lessonView = (group: string[], whole = false) => { if (globe instanceof Table) { if (whole) globe.level(1); else globe.show(group.map((id) => ATLASES.elements.indexOf.get(id)!), 3.4) } }
 
 const START_KEY = 'study.start.v1'
 try { const g = localStorage.getItem(START_KEY); if (g && HUES[g]) ATLASES.geography.first = g } catch { /* default */ }
