@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ATLASES, type AtlasId } from '../lib/stage.svelte'
+  import { ATLASES, askable, type AtlasId } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { tally } from '../core/knowledge'
   import { hue } from '../globe/palette'
@@ -14,28 +14,28 @@
   let { map }: { map: AtlasId } = $props()
   // svelte-ignore state_referenced_locally
   const { places, ids: all, modes: M, topic, hues, skills, title } = ATLASES[map], many = skills.length > 1, now = Date.now()
-  const modes = $derived(skills.map((k) => ({ ...k, ...tally(progress.data, topic, [k.id], all, now) })))
+  const modes = $derived(skills.map((k) => ({ ...k, of: askable(all, k.id).length, ...tally(progress.data, topic, [k.id], all, now) })))
   // Only ever goes up. A typed answer is also recorded as a flag, so leave typing out or it counts twice.
   const rights = $derived(Object.entries(progress.data).reduce((n, [k, p]) => (skills.some((x) => k.startsWith(`${topic}/${x.id}/`)) ? n + p.right : n), 0))
   const medals = $derived(levels(map))
   const world = $derived(tally(progress.data, topic, M, all, now))
   const conts = $derived(Object.keys(hues).map((g) => {
     const ids = places.filter((p) => p.group === g).map((p) => p.id!), t = tally(progress.data, topic, M, ids, now)
-    return { g, total: ids.length, have: t.have, bars: modes.map((m) => ({ c: many ? `var(--${m.c})` : hue(g), k: tally(progress.data, topic, [m.id], ids, now).have / ids.length })) }
+    return { g, total: ids.length, have: t.have, bars: modes.map((m) => ({ c: many ? `var(--${m.c})` : hue(g), k: tally(progress.data, topic, [m.id], ids, now).have / Math.max(1, askable(ids, m.id).length) })) }
   }))
 </script>
 
 <section class="screen scroll">
   <div class="bar-top"><h1>Progress</h1></div>
-  {#if many}<div class="card rings">
+  {#if many}<div class="card rings" style="--n:{modes.length}">
     {#each modes as m (m.id)}
-      <a href={roundLink(topic, m.id)} aria-label="{m.plural}: {m.have} of {all.length}. Play">
-        <Ring value={m.have / all.length} size={78} width={9} font={22} color="var(--{m.c})" track="var(--{m.c}-track)" text={String(m.have)} />
+      <a href={roundLink(topic, m.id)} aria-label="{m.plural}: {m.have} of {m.of}. Play">
+        <Ring value={m.have / m.of} size={modes.length > 3 ? 64 : 78} width={modes.length > 3 ? 8 : 9} font={modes.length > 3 ? 19 : 22} color="var(--{m.c})" track="var(--{m.c}-track)" text={String(m.have)} />
         <span>{m.plural}</span>
       </a>
     {/each}
   </div>{/if}
-  <div class={['card conts', { many }]}>
+  <div class={['card conts', { many, long: map === 'elements' }]}>
     <div class="head"><h2>{title}</h2><span class="muted"><b>{world.have}</b> / {all.length}</span></div>
     {#each conts as c (c.g)}
       <a href={roundLink(topic, many ? 'mix' : 'find', c.g)}>
@@ -47,7 +47,7 @@
   </div>
   <div class="card medals">
     {#each [3, 2, 1] as const as l (l)}<div><Medal level={l} size={40} /><b>{medals[l]}</b><span class="muted">{LEVEL_NAMES[l]}</span></div>{/each}
-    <p class="muted">Bronze: got it right. Silver: still knew it another day. {many ? 'Gold: flag, capital and place all silver.' : "Gold: it's stuck for weeks."}</p>
+    <p class="muted">Bronze: got it right. Silver: still knew it another day. {map === 'elements' ? 'Gold: symbol and place both silver.' : many ? 'Gold: flag, capital and place all silver.' : "Gold: it's stuck for weeks."}</p>
   </div>
   <div class="card best"><div><b>{rights}</b><span class="muted">Right answers</span></div><div><b>{run.best}</b><span class="muted">Best run</span></div></div>
   <Week />
@@ -56,13 +56,14 @@
 
 <style>
   .bar-top { height: 52px; padding-left: 4px; }
-  .rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 17px 8px 14px; }
+  .rings { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 17px 8px 14px; }
   a { color: inherit; text-decoration: none; }
   .rings a { display: flex; flex-direction: column; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; }
   .conts { padding: 15px 16px 9px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
   h2 { font-size: 17px; font-weight: 700; }
   .conts a { display: grid; grid-template-columns: 78px 1fr 56px; gap: 10px; align-items: center; min-height: 46px; font-size: 15px; }
+  .conts.long a { grid-template-columns: 138px 1fr 56px; }
   .bars { display: flex; flex-direction: column; gap: 4px; }
   .bars > i { height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
   .conts:not(.many) .bars > i { height: 9px; border-radius: 5px; }

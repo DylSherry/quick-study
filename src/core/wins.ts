@@ -1,6 +1,7 @@
 /** Things worth a celebration: a finished continent, a round number of countries, the whole world. */
 export const COUNTS = [25, 50, 100, 150]
 export const STATE_COUNTS = [10, 25, 40]
+export const ELEMENT_COUNTS = [10, 25, 50, 75, 100]
 export function winsOf(places: { id: string; group: string }[], have: Set<string>, counts = COUNTS): string[] {
   const groups = [...new Set(places.map((p) => p.group))]
   return [

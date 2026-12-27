@@ -1,5 +1,5 @@
-// Hash routes: #/ #/play #/explore?c=ke #/progress #/country/ke, the same for states under #/states and #/state/us-ohio, #/birds #/round/geography/flags?group=Africa #/learn/birds #/settings #/credits
-export type MapId = 'geography' | 'us'
+// Hash routes: #/ #/play #/explore?c=ke #/progress #/country/ke, the same for states under #/states and #/state/us-ohio and elements under #/elements and #/element/el-fe, #/birds #/round/geography/flags?group=Africa #/learn/birds #/settings #/credits
+export type MapId = 'geography' | 'us' | 'elements'
 export type Route =
   | { name: 'home' | 'play' | 'progress'; map: MapId }
   | { name: 'explore'; map: MapId; place: string | null; open: boolean }
@@ -16,9 +16,9 @@ export function parseHash(hash: string): Route {
   if (a === 'learn' && b) return { name: 'learn', topic: b }
   if (a === 'sprint') return { name: 'sprint', group: q.get('group') }
   if (a === 'party' && b) return { name: 'party', win: decodeURIComponent(b) }
-  if ((a === 'country' || a === 'state') && b) return { name: 'explore', map: a === 'state' ? 'us' : 'geography', place: b, open: true }
+  if ((a === 'country' || a === 'state' || a === 'element') && b) return { name: 'explore', map: a === 'state' ? 'us' : a === 'element' ? 'elements' : 'geography', place: b, open: true }
   if (a === 'birds' || a === 'settings' || a === 'credits') return { name: a }
-  const map: MapId = a === 'states' ? 'us' : 'geography', tab = a === 'states' ? b : a
+  const map: MapId = a === 'states' ? 'us' : a === 'elements' ? 'elements' : 'geography', tab = map === 'geography' ? a : b
   if (tab === 'explore') return { name: 'explore', map, place: q.get('c'), open: false }
   if (tab === 'play' || tab === 'progress') return { name: tab, map }
   return { name: 'home', map }
@@ -29,7 +29,7 @@ addEventListener('hashchange', () => { router.route = parseHash(location.hash); 
 
 export function go(hash: string) { location.hash = hash }
 export const roundLink = (topic: string, mode: string, group?: string | null) => `#/round/${topic}/${mode}${group ? `?group=${encodeURIComponent(group)}` : ''}`
-export const tabLink = (map: MapId, tab: 'home' | 'explore' | 'progress' | 'play') => `#/${[map === 'us' && 'states', tab !== 'home' && tab].filter(Boolean).join('/')}`
-export const placeLink = (map: MapId, id: string | null, open = false) => (open && id ? `#/${map === 'us' ? 'state' : 'country'}/${id}` : `${tabLink(map, 'explore')}${id ? `?c=${id}` : ''}`)
+export const tabLink = (map: MapId, tab: 'home' | 'explore' | 'progress' | 'play') => `#/${[map === 'us' ? 'states' : map === 'elements' && 'elements', tab !== 'home' && tab].filter(Boolean).join('/')}`
+export const placeLink = (map: MapId, id: string | null, open = false) => (open && id ? `#/${map === 'us' ? 'state' : map === 'elements' ? 'element' : 'country'}/${id}` : `${tabLink(map, 'explore')}${id ? `?c=${id}` : ''}`)
 /** Go there without adding a step to the back button. */
 export function swap(hash: string) { location.replace(hash) }

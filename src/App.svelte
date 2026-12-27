@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { router } from './lib/router.svelte'
   import { applyTheme } from './lib/settings.svelte'
-  import { stage, openGlobe, dress, useAtlas } from './lib/stage.svelte'
+  import { stage, openGlobe, openTable, isAtlas, dress, useAtlas } from './lib/stage.svelte'
   import Home from './screens/Home.svelte'
   import Explore from './screens/Explore.svelte'
   import Progress from './screens/Progress.svelte'
@@ -19,15 +20,18 @@
   import { guide } from './lib/install.svelte'
   import { go } from './lib/router.svelte'
 
+  /** Each board is made once. Untracked, or a change of tab would make another on top. */
+  const once = (open: (c: HTMLCanvasElement) => unknown) => (c: HTMLCanvasElement) => { untrack(() => { open(c) }) }
   applyTheme()
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); if (router.route.name !== 'round') dress('world') })
   const r = $derived(router.route)
   // Before the new screen appears, make sure the globe holds its map. A celebration keeps whichever is showing.
-  $effect.pre(() => { if (r.name !== 'party') useAtlas(('map' in r && r.map === 'us') || (r.name === 'round' && r.topic === 'us') ? 'us' : 'geography') })
+  $effect.pre(() => { if (r.name !== 'party') useAtlas('map' in r ? r.map : r.name === 'round' && isAtlas(r.topic) ? r.topic : 'geography') })
   $effect(() => { void router.run; if (r.name !== 'play' && r.name !== 'explore') scrollTo(0, 0) })
 </script>
 
-<canvas {@attach (c) => { openGlobe(c) }} style:visibility={stage.shown && stage.status === 'ready' ? 'visible' : 'hidden'} aria-label="Globe. Drag to spin, pinch to zoom, tap a country."></canvas>
+<canvas {@attach once(openGlobe)} style:visibility={!stage.flat && stage.shown && stage.status === 'ready' ? 'visible' : 'hidden'} aria-label="Globe. Drag to spin, pinch to zoom, tap a country."></canvas>
+<canvas {@attach once(openTable)} style:visibility={stage.flat && stage.shown ? 'visible' : 'hidden'} aria-label="Periodic table. Pinch to zoom, tap an element."></canvas>
 
 {#if r.name === 'home' && r.map === 'geography' && welcome.open && !guide.open}<Welcome />
 {:else if r.name === 'home' || r.name === 'play'}{#key r.map}<Home map={r.map} />{#if r.name === 'play'}<PlaySheet map={r.map} />{/if}{/key}

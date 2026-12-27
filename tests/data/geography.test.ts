@@ -41,6 +41,6 @@ describe('geography data', () => {
   })
 
   test('manifest lists the geography modes', () => {
-    expect(manifest.modes.map((m: any) => m.id)).toEqual(['learn', 'find', 'flags', 'type', 'capitals'])
+    expect(manifest.modes.map((m: any) => m.id)).toEqual(['learn', 'find', 'flags', 'type', 'capitals', 'outlines'])
   })
 })

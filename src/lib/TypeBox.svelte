@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  let { value = $bindable(''), state, shake, onType, onEnter, onSkip }: { value: string; state: '' | 'ok' | 'no'; shake: number; onType: () => void; onEnter: () => void; onSkip: () => void } = $props()
+  let { what = 'country', value = $bindable(''), state, shake, onType, onEnter, onSkip }: { what?: string; value: string; state: '' | 'ok' | 'no'; shake: number; onType: () => void; onEnter: () => void; onSkip: () => void } = $props()
   let input: HTMLInputElement
   onMount(() => input.focus({ preventScroll: true }))
 </script>
 
 <form onsubmit={(e) => { e.preventDefault(); onEnter() }}>
-  <input bind:this={input} bind:value oninput={onType} class={[state, { shake: shake % 2 === 1, shake2: shake > 0 && shake % 2 === 0 }]} aria-label="Type the country" placeholder="Type the country" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />
+  <input bind:this={input} bind:value oninput={onType} class={[state, { shake: shake % 2 === 1, shake2: shake > 0 && shake % 2 === 0 }]} aria-label="Type the {what}" placeholder="Type the {what}" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />
   {#if state === ''}
     {#if value.trim()}<button class="go" aria-label="Check"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg></button>
     {:else}<button class="skip" type="button" onclick={onSkip}>Don't know</button>{/if}

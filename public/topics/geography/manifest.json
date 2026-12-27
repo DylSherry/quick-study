@@ -8,6 +8,7 @@
     { "id": "find", "mode": "globe-find", "label": "Find on globe" },
     { "id": "flags", "mode": "choice-quiz", "label": "Flags", "prompt": "flag", "answer": "name" },
     { "id": "type", "mode": "type-answer", "label": "Type the flag", "prompt": "flag", "answer": "name" },
-    { "id": "capitals", "mode": "choice-quiz", "label": "Capitals", "prompt": "name", "answer": "capital" }
+    { "id": "capitals", "mode": "choice-quiz", "label": "Capitals", "prompt": "name", "answer": "capital" },
+    { "id": "outlines", "mode": "choice-quiz", "label": "Shapes", "prompt": "shape", "answer": "name" }
   ]
 }

@@ -12,7 +12,7 @@ export const progress: { data: ProgressMap } = $state({ data: loadProgress(local
 const get = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const put = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage full */ } }
 
-const DAYS_KEY = 'study.days.v1', TODAY: Record<MapId, string> = { geography: 'study.today.v1', us: 'study.today.us.v1' }, BACKUP_KEY = 'study.backup.v1'
+const DAYS_KEY = 'study.days.v1', TODAY: Record<MapId, string> = { geography: 'study.today.v1', us: 'study.today.us.v1', elements: 'study.today.elements.v1' }, BACKUP_KEY = 'study.backup.v1'
 function loadDays(): string[] {
   let saved: unknown = []
   try { saved = JSON.parse(get(DAYS_KEY) ?? '[]') } catch { /* start fresh */ }
@@ -20,7 +20,7 @@ function loadDays(): string[] {
   const seen = Object.values(progress.data).filter((p) => p.last > 0).map((p) => dayKey(new Date(p.last)))
   return [...new Set([...(Array.isArray(saved) ? saved.filter((d) => typeof d === 'string') : []), ...seen])].sort().slice(-400)
 }
-export const days: { list: string[]; tenDone: Record<MapId, string>; backup: string } = $state({ list: loadDays(), tenDone: { geography: get(TODAY.geography) ?? '', us: get(TODAY.us) ?? '' }, backup: get(BACKUP_KEY) ?? '' })
+export const days: { list: string[]; tenDone: Record<MapId, string>; backup: string } = $state({ list: loadDays(), tenDone: { geography: get(TODAY.geography) ?? '', us: get(TODAY.us) ?? '', elements: get(TODAY.elements) ?? '' }, backup: get(BACKUP_KEY) ?? '' })
 
 const store = () => { saveProgress(localStorage, $state.snapshot(progress.data)); put(DAYS_KEY, JSON.stringify(days.list)) }
 

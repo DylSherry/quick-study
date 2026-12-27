@@ -32,7 +32,7 @@
     untrack(() => dress('world', won))
     if (won.length) {
       // Fly to what you just won and colour it in, one country at a time.
-      if (map === 'us') viewGroup(null); else g.flyTo(indexOf.get(won[0])!, 1)
+      if (map !== 'geography') viewGroup(null); else g.flyTo(indexOf.get(won[0])!, 1)
       won.forEach((id, k) => timers.push(setTimeout(() => g.paint(indexOf.get(id)!, worldColour(id), true), 700 + k * 260)))
     } else viewGroup(null)
     return () => { g.onTap = () => {}; timers.forEach(clearTimeout); timers = [] }
@@ -41,7 +41,7 @@
 </script>
 
 <section class="screen over">
-  <TopBar at={map === 'us' ? 'states' : 'world'} />
+  <TopBar at={map === 'us' ? 'states' : map === 'elements' ? 'elements' : 'world'} />
   <div class="count">
     <div><h1>{title}</h1>{#if all.fading.length}<Refresh n={all.fading.length} {topic} />{:else}<p class="muted">{unit} so far</p>{/if}</div>
     <p class="n"><b>{all.have}</b><span class="muted">/ {ids.length}</span></p>

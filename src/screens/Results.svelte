@@ -8,7 +8,7 @@
   const N = 60
   const tick = (i: number) => { const a = ((i + 0.5) / N) * 2 * Math.PI, f = (r: number) => `${110 + Math.sin(a) * r} ${110 - Math.cos(a) * r}`; return `M${f(88)}L${f(101)}` }
   const one = (n: number) => (n === 1 ? unit.replace(/ies$/, 'y').replace(/s$/, '') : unit)
-  const NAMES: Record<string, string> = { flags: 'flag', capitals: 'capital', find: 'place' }
+  const NAMES: Record<string, string> = { flags: 'flag', capitals: 'capital', find: 'place', symbols: 'symbol', outlines: 'shape' }
   const plus = $derived(Object.keys(NAMES).filter((k) => added[k]).map((k) => `${added[k]} ${NAMES[k]}${added[k] > 1 ? 's' : ''}`).join(', '))
   const count = (n: number) => `${n} ${one(n)}`
 </script>
@@ -27,7 +27,7 @@
 </div>
 
 <div class="list">
-  {#if won.length}{@render group(`${won.length} new ${one(won.length)}`, won, `${world ? `Your ${unit === 'states' ? 'states' : 'world'}: ${world}. ` : ''}Right again tomorrow makes ${won.length === 1 ? 'it' : 'them'} silver.`, 1)}{/if}
+  {#if won.length}{@render group(`${won.length} new ${one(won.length)}`, won, `${world ? `Your ${unit === 'countries' ? 'world' : unit}: ${world}. ` : ''}Right again tomorrow makes ${won.length === 1 ? 'it' : 'them'} silver.`, 1)}{/if}
   {#if best}<div class="card"><h2>New best run: {best} in a row</h2></div>{/if}
   {#each [3, 2] as const as l (l)}{@const up = rose.filter((r) => r.level === l)}{#if up.length}{@render group(l === 3 ? 'Now gold' : 'Now silver', up, '', l)}{/if}{/each}
   {#if plus}<div class="card"><h2>{plus} added</h2></div>{/if}

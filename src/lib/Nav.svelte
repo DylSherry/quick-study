@@ -6,12 +6,14 @@
     { id: 'explore', label: 'Explore', d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3.500 3 3.500 15 0 18M12 3c-3.500 3-3.500 15 0 18' },
     { id: 'progress', label: 'Progress', d: 'M5 20v-6M12 20V5M19 20v-9' },
   ] as const
+  /** Elements are explored on a table, not a globe. */
+  const GRID = 'M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z'
 </script>
 
 <nav aria-label="Main">
   <div class="tabs">
     {#each tabs as t (t.id)}
-      <a href={tabLink(map, t.id)} aria-current={at === t.id ? 'page' : undefined}><svg class={['ic', { fill: t.id === 'home' && at === 'home' }]} viewBox="0 0 24 24" aria-hidden="true"><path d={t.d} /></svg>{t.label}</a>
+      <a href={tabLink(map, t.id)} aria-current={at === t.id ? 'page' : undefined}><svg class={['ic', { fill: t.id === 'home' && at === 'home' }]} viewBox="0 0 24 24" aria-hidden="true"><path d={t.id === 'explore' && map === 'elements' ? GRID : t.d} /></svg>{t.label}</a>
     {/each}
   </div>
   <a class="play" href={tabLink(map, 'play')}><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 3.500v17a1 1 0 0 0 1.500.9l14-8.500a1 1 0 0 0 0-1.800l-14-8.500A1 1 0 0 0 6 3.500z" /></svg>Play</a>

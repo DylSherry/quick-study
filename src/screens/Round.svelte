@@ -9,8 +9,9 @@
   import { progress, answer, finishToday } from '../lib/progress.svelte'
   import { settings } from '../lib/settings.svelte'
   import { asset } from '../lib/asset'
-  import { go, roundLink } from '../lib/router.svelte'
-  import { VIEWS } from '../globe/palette'
+  import { go, roundLink, tabLink } from '../lib/router.svelte'
+  import { VIEWS, hue } from '../globe/palette'
+  import Tile from '../lib/Tile.svelte'
   import { quizFlag } from '../core/quizFlags'
   import { itemState, placeState, placeLevel, tally, LEVEL_NAMES, type Level } from '../core/knowledge'
   import { buildRound, todayRound, refreshRound, requeue, weave, type Ask } from '../core/round'
@@ -32,7 +33,7 @@
   const LEN = 10
   // svelte-ignore state_referenced_locally
   const map = isAtlas(topic) ? ATLASES[topic] : null
-  const places = map?.places ?? [], HUES = map?.hues ?? {}
+  const elem = !!map?.flat, places = map?.places ?? [], HUES = map?.hues ?? {}
 
   let t = $state.raw<LoadedTopic | null>(null)
   let problem = $state('')
@@ -48,8 +49,8 @@
   let back = $state(0)
   let rose = $state<(Won & { level: Level })[]>([])
   let wins = $state<string[]>([])
-  let added = $state<Record<string, number>>({ flags: 0, capitals: 0, find: 0 })
-  const SKILL: Record<string, string> = { flags: 'Flag', capitals: 'Capital', find: 'Place' }
+  let added = $state<Record<string, number>>({ flags: 0, capitals: 0, find: 0, symbols: 0, outlines: 0 })
+  const SKILL: Record<string, string> = { flags: 'Flag', capitals: 'Capital', find: 'Place', symbols: 'Symbol', outlines: 'Shape' }
   let bestBefore = 0
   let over = $state(false)
   let left = $state(0)
@@ -74,24 +75,27 @@
   const meeting = $derived(!!ask?.meet && !over)
   const finding = $derived(cfg?.mode === 'globe-find' && !over && !meeting && !pause)
   const typing = $derived(cfg?.mode === 'type-answer' && !over && !meeting && !pause)
-  const home = $derived(topic === 'birds' ? '#/birds' : topic === 'us' ? '#/states' : '#/')
+  const home = $derived(topic === 'birds' ? '#/birds' : map ? tabLink(map.topic as AtlasId, 'home') : '#/')
   const unit = $derived(map?.unit ?? 'birds')
+  /** Country outlines, fetched with the first round that needs them. */
+  let shapes = $state.raw<Record<string, string> | null>(null)
   const pic = (i: Ask['item']) => (i.flag ? String(i.flag) : i.photo ? String(i.photo) : null)
   const label = $derived(cfg?.label === 'Photo ID' ? 'Birds' : (cfg?.label ?? ''))
   const modeIds = (x: LoadedTopic) => quizModes(x.manifest).map((m) => m.id)
   const fadingLeft = $derived(over && refresh && map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).fading.length : 0)
+  const called = (i: Ask['item']) => (i.symbol ? `${i.name} (${i.symbol})` : String(i.name))
   const canFind = () => stage.status !== 'no-webgl' && stage.status !== 'failed'
 
   function start() {
     if (!t) return
     clearTimeout(wait)
-    const all = modeIds(t).filter((m) => m !== 'find' || canFind()), one = all.includes(mode)
+    const all = modeIds(t).filter((m) => (m !== 'find' || canFind()) && (m !== 'outlines' || shapes)), one = all.includes(mode)
     const items = group ? t.items.filter((i) => i.group === group) : t.items
     const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
     asks = refresh ? refreshRound(o) : today ? todayRound({ ...o, region: map ? nextRegion(map.topic as AtlasId) : '' }) : buildRound(o)
     // Nobody can recall what they've never seen, so new ones get a card first.
     if (settings.intro && map) asks = weave(asks, unseen, Math.random)
-    at = 0; results = []; misses = []; won = []; rose = []; added = { flags: 0, capitals: 0, find: 0 }; wins = []; bestBefore = run.best; back = 0; over = false; pause = false
+    at = 0; results = []; misses = []; won = []; rose = []; added = { flags: 0, capitals: 0, find: 0, symbols: 0, outlines: 0 }; wins = []; bestBefore = run.best; back = 0; over = false; pause = false
     if (!asks.length && refresh) { go(home); return }
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
@@ -108,7 +112,7 @@
     if (ask!.meet) { q = null; told = null; return }
     picked = -1; told = null; typed = ''; hint = ''; shake = 0; other = null
     const m = t!.manifest.modes.find((x) => x.id === ask!.modeId)!
-    q = m.mode === 'choice-quiz' ? makeChoiceQuestion(ask!.item, t!.items, m.prompt!, m.answer!, Math.random, m.prompt === 'flag' ? rivals(ask!.item.id) : [], (id) => m.prompt === 'flag' && tooAlike(ask!.item.id, id)) : null
+    q = m.mode === 'choice-quiz' ? makeChoiceQuestion(ask!.item, t!.items, m.prompt!, m.answer!, Math.random, m.prompt === 'flag' ? rivals(ask!.item.id) : m.prompt === 'symbol' ? alike(ask!.item) : [], (id) => m.prompt === 'flag' && tooAlike(ask!.item.id, id)) : null
     clearInterval(clock)
     left = m.mode === 'type-answer' ? 30 : 15
     if (settings.timer) clock = setInterval(() => { if (--left <= 0) settle(false, 'Out of time') }, 1000)
@@ -122,20 +126,26 @@
     return [...new Set([...mixupsOf(id).filter((x) => !tooAlike(id, x)), ...pick])].slice(0, s === 'learning' || s === 'lost' ? 1 : 2)
   }
 
+  /** Tin, titanium or thallium for Ti: names that could plausibly go with the symbol. */
+  function alike(item: Ask['item']): string[] {
+    const c = String(item.symbol)[0], ok = t!.items.filter((x) => x.id !== item.id && Number(x.tier) <= Math.max(2, Number(item.tier)) && (String(x.symbol)[0] === c || String(x.name)[0] === c))
+    return ok.sort(() => Math.random() - 0.5).slice(0, 2).map((x) => x.id)
+  }
+
   function settle(ok: boolean, given: string, said = given === 'Out of time' ? given : `You said ${given}`) {
     if (told || !ask || ask.meet || !t) return
     clearInterval(clock)
     const { item, modeId } = ask, ms = modeIds(t), name = String(item.name), now = Date.now()
     const before = placeState(progress.data, topic, ms, item.id, now)
     const seen = ms.some((m) => progress.data[`${topic}/${m}/${item.id}`]?.right)
-    const firstOfSkill = topic === 'geography' && !!SKILL[modeId] && !progress.data[`${topic}/${modeId}/${item.id}`]?.right
+    const firstOfSkill = !!map && map.skills.length > 1 && !!SKILL[modeId] && !progress.data[`${topic}/${modeId}/${item.id}`]?.right
     const was = placeLevel(progress.data, topic, ms, item.id, now)
     answer(`${topic}/${modeId}/${item.id}`, ok)
     // Repeats of a missed question neither build a run nor break one.
     if (!ask.retry) keepRun(ok)
     if (ok) ding(run.now); else thud()
     // Recalling the name proves you can spot the flag too.
-    if (ok && modeId === 'type') answer(`${topic}/flags/${item.id}`, true)
+    if (ok && modeId === 'type') answer(`${topic}/${elem ? 'symbols' : 'flags'}/${item.id}`, true)
     const after = placeState(progress.data, topic, ms, item.id, now)
     const slot = slotOf(ask.first ?? at)
     if (!ask.retry) results.push(ok ? 'good' : 'bad')
@@ -144,9 +154,9 @@
     // Only say something when the buttons or globe don't already show it.
     let text = ''
     if (ok) {
-      const w = { id: item.id, name, image: pic(item) }, level = placeLevel(progress.data, topic, ms, item.id, now)
+      const w = { id: item.id, name: called(item), image: pic(item) }, level = placeLevel(progress.data, topic, ms, item.id, now)
       if (was && level > was) { rose.push({ ...w, level }); text = LEVEL_NAMES[level] }
-      else if (!seen) { won.push(w); text = topic === 'birds' ? 'New bird' : topic === 'us' ? 'New state' : 'New country' }
+      else if (!seen) { won.push(w); text = `New ${map?.one ?? 'bird'}` }
       else if (before !== after && ['fading', 'lost'].includes(before)) back++
       // Something new about a country you already have.
       if (seen && firstOfSkill) { added[modeId]++; text ||= `+ ${SKILL[modeId]}` }
@@ -154,8 +164,8 @@
     } else {
       const wrong = t.items.find((x) => x.id !== item.id && String(cfg?.answer === 'capital' ? x.capital : x.name) === given)
       if (cfg?.prompt === 'flag' && wrong) { other = { name: given, flag: String(wrong.flag) }; mixed(item.id, wrong.id) }
-      text = finding && given !== 'Out of time' ? `That was ${given}` : typing && !other ? `It's ${name}` : given === 'Out of time' ? given : cfg?.answer === 'capital' && wrong ? `${given} is in ${wrong.name}` : ''
-      if (!ask.retry) misses.push({ slot, title: cfg?.answer === 'capital' ? `${name}: ${item.capital}` : name, image: pic(item), given: said })
+      text = finding && given !== 'Out of time' ? `That was ${given}` : typing && !other ? `It's ${name}` : given === 'Out of time' ? given : cfg?.answer === 'capital' && wrong ? `${given} is in ${wrong.name}` : cfg?.prompt === 'symbol' && wrong ? `${given} is ${wrong.symbol}` : ''
+      if (!ask.retry) misses.push({ slot, title: cfg?.answer === 'capital' ? `${name}: ${item.capital}` : called(item), image: pic(item), given: said })
     }
     told = { ok, text }
     toldAt = Date.now()
@@ -225,7 +235,8 @@
     untrack(() => {
       g.select(-1); dress('plain')
       // Coming from cards, step back so the globe doesn't give the answer away.
-      if (at === 0 || asks[at - 1]?.meet) viewGroup(group)
+      if (elem) viewGroup(null)
+      else if (at === 0 || asks[at - 1]?.meet) viewGroup(group)
       else if (topic === 'us') { if (g.zoom > 3.6 && !group) viewGroup(null) }
       else { const rest = group ? VIEWS[group][2] : 1.4; if (g.zoom > rest * 1.5) group ? viewGroup(group) : g.zoomTo(rest) }
     })
@@ -236,7 +247,7 @@
   })
 
   onMount(() => {
-    getTopic(topic).then((x) => { t = x; start() }).catch(() => (problem = "This round doesn't exist."))
+    Promise.all([getTopic(topic), topic === 'geography' && ['outlines', 'mix', 'today', 'refresh'].includes(mode) ? import('../globe/shapes.json').then((x) => x.default as Record<string, string>, () => null) : null]).then(([x, s]) => { shapes = s; t = x; start() }).catch(() => (problem = "This round doesn't exist."))
     return () => { clearInterval(clock); clearTimeout(wait) }
   })
 </script>
@@ -244,7 +255,7 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{today ? "Today's 10" : refresh ? 'Refresh' : mode === 'mix' ? 'Mix' : label}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : 'Whole world')}</span>{/if}</div>
+    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{today ? "Today's 10" : refresh ? 'Refresh' : mode === 'mix' ? 'Mix' : label}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
     {#if run.now >= 3 && !over && !meeting && !retrying}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over && !pause}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
     {#if retrying}{#if !pause}<span class="muted of"><b>{retries - (asks.length - 1 - at)}</b> / {retries}</span>{/if}
@@ -276,7 +287,7 @@
       <div class="card ask break"><span class="count">{retries}</span><h1>to retry</h1><p class="muted">One more try {retries === 1 ? 'at it' : 'at each'}</p></div>
     {:else if meeting}
       <div class="card tight">{@render head()}</div>
-      <Meet id={ask.item.id} focus={cfg?.answer === 'capital' ? 'capital' : cfg?.mode === 'globe-find' ? 'place' : 'flag'} onNext={next} />
+      <Meet id={ask.item.id} focus={cfg?.answer === 'capital' ? 'capital' : cfg?.mode === 'globe-find' || cfg?.prompt === 'shape' ? 'place' : 'flag'} onNext={next} />
     {:else if finding}
       <div class="card tight">{@render head()}</div>
       <GlobeSlot />
@@ -291,15 +302,19 @@
               <figure class="yes"><Flag src={String(ask.item.flag)} class="half" /><figcaption>{ask.item.name}</figcaption></figure>
               <figure><Flag src={other.flag} class="half" /><figcaption>{other.name}</figcaption></figure>
             </div>
+          {:else if cfg?.prompt === 'shape'}<svg class="shape" viewBox="0 0 300 300" role="img" aria-label="The outline to identify"><path fill-rule="evenodd" style={told ? `fill:${hue(ask.item.group)}` : ''} d={shapes?.[ask.item.id]} /></svg>
+          {:else if cfg?.prompt === 'symbol'}
+            <Tile symbol={String(ask.item.symbol)} number={told ? Number(ask.item.number) : 0} colour={told ? HUES[ask.item.group] : null} size={room && room.h < 560 ? 92 : 148} />
           {:else if cfg?.prompt === 'flag'}<Flag src={told ? String(ask.item.flag) : quizFlag(ask.item.id, String(ask.item.flag))} alt="The flag to identify" class="hero" />
           {:else if q && cfg?.prompt === 'photo'}<img class="photo" src={asset(q.prompt)} alt="The bird to identify" />
             {@const c = (ask.item.photos as any[])?.[0]}{#if c}<small class="muted">{c.credit} · {c.licence}</small>{/if}
           {:else if q}<Flag src={String(ask.item.flag)} class="mid" /><p class="name">{q.prompt}</p>{/if}
         {/key}
-        <h1>{other ? 'Spot the difference' : cfg?.answer === 'capital' ? "What's the capital?" : cfg?.prompt === 'photo' ? 'Which bird is this?' : 'Which country is this?'}</h1>
+        <h1>{told && elem ? ask.item.name : other ? 'Spot the difference' : cfg?.answer === 'capital' ? "What's the capital?" : cfg?.prompt === 'photo' ? 'Which bird is this?' : `Which ${map?.one} is this?`}</h1>
+        {#if elem}<p class="muted fact">{told ? (ask.item.from ? `${ask.item.symbol} is from ${ask.item.from}` : ask.item.note) : ''}</p>{/if}
       </div>
       {@render verdict()}
-      {#if typing}<TypeBox bind:value={typed} state={told ? (told.ok ? 'ok' : 'no') : ''} {shake} {onType} {onEnter} onSkip={() => settle(false, '', "Didn't know it")} />
+      {#if typing}<TypeBox what={map?.one} bind:value={typed} state={told ? (told.ok ? 'ok' : 'no') : ''} {shake} {onType} {onEnter} onSkip={() => settle(false, '', "Didn't know it")} />
       {:else if q}
       <div class="opts">
         {#each q.options as o, i (o)}
@@ -346,6 +361,10 @@
   .short .ask h1 { display: none; }
   .short .ask :global(.hero) { width: min(284px, 86cqw, 122cqh); }
   .ask :global(.mid) { width: 96px; border-radius: 10px; }
+  .shape { width: min(270px, 80cqw, 74cqh); aspect-ratio: 1; animation: in .25s; }
+  .shape path { fill: var(--text); transition: fill .25s; }
+  .fact { min-height: 1.3em; margin-top: -14px; font-size: 17px; }
+  .short .fact { display: none; }
   .photo { max-width: 100%; min-height: 0; flex: 0 1 auto; border-radius: 16px; object-fit: contain; }
   small { margin-top: -16px; font-size: 12px; }
   .name { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; margin: -6px 0 -10px; }

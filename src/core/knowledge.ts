@@ -67,9 +67,12 @@ export function levelOf(p: ItemProgress | undefined, now: number): Level {
 }
 /** Typing a name is a harder way to show you know the flag, not a separate thing to know. */
 export const skillsOf = (modes: string[]) => modes.filter((m) => m !== 'type')
-/** Bronze and silver come from any one skill. Gold means all of them (flag, capital and place) are silver. */
+/** Nice to know, but not needed for gold. */
+const EXTRA = ['outlines']
+export const goldSkills = (modes: string[]) => skillsOf(modes).filter((m) => !EXTRA.includes(m))
+/** Bronze and silver come from any one skill. Gold means the main ones (flag, capital and place; symbol and place) are all silver. */
 export function placeLevel(progress: ProgressMap, topic: string, modes: string[], id: string, now: number): Level {
-  const ls = skillsOf(modes).map((m) => levelOf(progress[`${topic}/${m}/${id}`], now))
-  if (ls.length === 1) return ls[0]
-  return ls.every((l) => l >= 2) ? 3 : (Math.min(2, Math.max(...ls)) as Level)
+  const level = (m: string) => levelOf(progress[`${topic}/${m}/${id}`], now), all = skillsOf(modes).map(level)
+  if (all.length === 1) return all[0]
+  return goldSkills(modes).every((m) => level(m) >= 2) ? 3 : (Math.min(2, Math.max(...all)) as Level)
 }

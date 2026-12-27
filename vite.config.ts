@@ -46,7 +46,7 @@ export default defineConfig({
       manifest: {
         name: 'Quick Study',
         short_name: 'Quick Study',
-        description: 'Learn every country, flag and capital.',
+        description: 'Countries, flags, capitals and the periodic table.',
         display: 'standalone',
         background_color: '#0d1117',
         theme_color: '#0d1117',

@@ -1,12 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { stage, globe, dress, closeUp, atlas } from '../lib/stage.svelte'
+  import { stage, globe, dress, closeUp, atlas, elements } from '../lib/stage.svelte'
   import { hue } from '../globe/palette'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Flag from '../lib/Flag.svelte'
+  import Tile from '../lib/Tile.svelte'
   let { id, focus, onNext }: { id: string; focus: 'flag' | 'capital' | 'place'; onNext: () => void } = $props()
   const { places, indexOf, hues: HUES } = atlas()
-  const p = $derived(places[indexOf.get(id)!])
+  const p = $derived(places[indexOf.get(id)!]), el = $derived(elements.find((e) => e.id === id))
 
   $effect(() => {
     if (stage.status !== 'ready' || !globe) return
@@ -22,9 +23,11 @@
 {#key id}
   <div class="card meet">
     {#if p.flag}<Flag src={p.flag} class={focus === 'flag' ? 'f' : 'f small'} />{/if}
+    {#if el}<Tile symbol={el.symbol} number={el.number} colour={HUES[el.group]} size={84} />{/if}
     <div class="t">
       <h1>{p.name}</h1>
       {#if p.capital}<p class={{ strong: focus === 'capital' }}><span class="muted">Capital</span> {p.capital}</p>{/if}
+      {#if el}<p>{el.note}</p>{#if el.from}<p class="muted">{el.symbol} is from {el.from}</p>{/if}{/if}
       <p><i style="background:{hue(p.group!)}"></i>{p.group}</p>
     </div>
   </div>

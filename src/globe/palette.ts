@@ -4,8 +4,14 @@ export const HUES: Record<string, RGB> = {
   Africa: [245, 158, 11], Europe: [59, 130, 246], Asia: [240, 82, 118], Americas: [16, 185, 129], Oceania: [139, 92, 246],
 }
 export const STATE_HUES: Record<string, RGB> = { Northeast: [139, 92, 246], Midwest: [245, 158, 11], South: [240, 82, 118], West: [16, 185, 129] }
+export const FAMILY_HUES: Record<string, RGB> = {
+  Nonmetals: [16, 185, 129], 'Noble gases': [139, 92, 246], Halogens: [132, 190, 36], 'Alkali metals': [240, 82, 118], 'Alkaline earths': [249, 115, 22],
+  'Transition metals': [59, 130, 246], 'Other metals': [6, 182, 212], Metalloids: [234, 179, 8], Lanthanides: [217, 90, 220], Actinides: [176, 116, 78],
+}
+/** Black or white, whichever reads better on this colour. */
+export const ink = ([r, g, b]: RGB) => { const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) > 0.24 ? '#0d1117' : '#fff' }
 export const css = (c: RGB) => `rgb(${c.join(' ')})`
-export const hue = (group: string) => css(HUES[group] ?? STATE_HUES[group] ?? [37, 99, 235])
+export const hue = (group: string) => css(HUES[group] ?? STATE_HUES[group] ?? FAMILY_HUES[group] ?? [37, 99, 235])
 
 type Look = { t: Theme; land: RGB; other: RGB; faded: RGB }
 export const LOOKS: Record<'light' | 'dark', Look> = {

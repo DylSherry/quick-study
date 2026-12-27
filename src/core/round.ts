@@ -1,13 +1,18 @@
 import { isDue, isYours, itemState, placeState, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
 import type { Item } from './questions'
+import shapeless from './shapeless.json'
 
 /** retry: a second try at a missed one. first: where the question was first asked. meet: a card to read, not a question. */
 export type Ask = { item: Item; modeId: string; retry?: boolean; first?: number; meet?: boolean }
 type Opts = { items: Item[]; topic: string; modes: string[]; progress: ProgressMap; now: number; n: number; rng: () => number }
 
-/** Typing a name is harder than spotting it, so mixed rounds only ask for it once the easy version is known. */
-const NEEDS: Record<string, string> = { type: 'flags' }
+/** Harder ways to be asked. Mixed rounds hold them back until the easier one has been right on this many days. */
+const FIRST: Record<string, [easier: string, days: number][]> = { type: [['flags', 2], ['symbols', 2]], find: [['symbols', 1]], outlines: [['find', 1]] }
+const before = (m: string, modes: string[]) => FIRST[m]?.find(([e]) => modes.includes(e))
+const NO_SHAPE = new Set(shapeless)
+/** Some places have no outline worth showing. */
+export const canAsk = (id: string, mode: string) => mode !== 'outlines' || !NO_SHAPE.has(id)
 
 /** At most this many revision questions in a round, so there is always something new. */
 const MAX_OLD = { round: 6, today: 7 }
@@ -18,16 +23,23 @@ function sort({ items, topic, modes, progress, now, rng }: Opts) {
   const mix = mixer(rng), at = (id: string, m: string) => progress[`${topic}/${m}/${id}`]
   const old: (Ask & { u: number })[] = [], fresh: Ask[] = [], rest: Ask[] = []
   for (const item of mix(items)) {
-    const ready = (m: string) => !NEEDS[m] || !modes.includes(NEEDS[m]) || itemState(at(item.id, m), now) !== 'new' || (at(item.id, NEEDS[m])?.days >= 2 && isYours(itemState(at(item.id, NEEDS[m]), now)))
-    const ms = mix(modes).filter(ready)
+    const ready = (m: string) => {
+      const b = before(m, modes)
+      return !b || itemState(at(item.id, m), now) !== 'new' || (at(item.id, b[0])?.days >= b[1] && isYours(itemState(at(item.id, b[0]), now)))
+    }
+    const ms = mix(modes).filter((m) => canAsk(item.id, m) && ready(m))
+    if (!ms.length) continue
     const due = ms.filter((m) => isDue(at(item.id, m), now)).sort((a, b) => urgency(at(item.id, b), now) - urgency(at(item.id, a), now))[0]
     const unseen = ms.find((m) => itemState(at(item.id, m), now) === 'new')
     if (due) old.push({ item, modeId: due, u: urgency(at(item.id, due), now) })
     else if (unseen) fresh.push({ item, modeId: unseen })
     else rest.push({ item, modeId: ms[0] })
   }
+  // Well-known ones first, where the topic says which those are.
+  fresh.sort((a, b) => tier(a) - tier(b))
   return { mix, old, fresh, rest }
 }
+const tier = (a: Ask) => Number(a.item.tier ?? 0)
 const fill = (n: number, max: number, old: Ask[], fresh: Ask[], rest: Ask[]): Ask[] => {
   const first = old.slice(0, Math.max(max, n - fresh.length))
   return [...first, ...fresh, ...rest].slice(0, n).map(({ item, modeId }) => ({ item, modeId }))
@@ -46,9 +58,9 @@ export function todayRound(o: Opts & { region: string }): Ask[] {
   // Meet a country in one mode before adding the others, and stay in one part of the world.
   const met = (a: Ask) => o.modes.some((m) => o.progress[`${o.topic}/${m}/${a.item.id}`])
   const rank = (a: Ask) => (met(a) ? 2 : 0) + (a.item.group === o.region ? 0 : 1)
-  fresh.sort((a, b) => rank(a) - rank(b))
-  // Each day, move one country on from spotting to typing.
-  const step = fresh.findIndex((a) => NEEDS[a.modeId])
+  fresh.sort((a, b) => tier(a) - tier(b) || rank(a) - rank(b))
+  // Each day, move one on to a harder way of being asked.
+  const step = fresh.findIndex((a) => before(a.modeId, o.modes))
   if (step > 0) fresh.unshift(...fresh.splice(step, 1))
   return mix(fill(o.n, MAX_OLD.today, old, fresh, rest))
 }
@@ -57,7 +69,7 @@ export function todayRound(o: Opts & { region: string }): Ask[] {
 export function refreshRound(o: Opts): Ask[] {
   const at = (id: string, m: string) => o.progress[`${o.topic}/${m}/${id}`]
   const out = o.items.filter((i) => placeState(o.progress, o.topic, o.modes, i.id, o.now) === 'fading').map((item) => {
-    const ms = o.modes.filter((m) => itemState(at(item.id, m), o.now) === 'fading'), easy = ms.filter((m) => !NEEDS[m])
+    const ms = o.modes.filter((m) => itemState(at(item.id, m), o.now) === 'fading'), easy = ms.filter((m) => m !== 'type')
     const u = (m: string) => urgency(at(item.id, m), o.now)
     const modeId = (easy.length ? easy : ms).sort((a, b) => u(a) - u(b))[0]
     return { item, modeId, u: u(modeId) }

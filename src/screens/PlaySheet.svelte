@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ATLASES, type AtlasId } from '../lib/stage.svelte'
+  import { ATLASES, askable, type AtlasId } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { tally } from '../core/knowledge'
   import { hue } from '../globe/palette'
@@ -14,17 +14,19 @@
   const pick = (g: string | null) => { group = g; try { localStorage.setItem(KEY, g ?? '') } catch { /* fine */ } }
   const ids = $derived(places.filter((p) => p.id && (!group || p.group === group)).map((p) => p.id!))
   const modes = [
+    { id: 'symbols', name: 'Symbols', d: 'M9 3h6M10 3v6.500L5 18a2 2 0 0 0 1.800 3h10.400A2 2 0 0 0 19 18l-5-8.500V3M7.500 15h9' },
     { id: 'flags', name: 'Flags', d: 'M6 21V4M6 5h12l-2.500 4 2.500 4H6' },
     { id: 'type', name: 'Type the name', d: 'M3 7h18v10H3zM7 10.500h.01M10.500 10.500h.01M14 10.500h.01M17.500 10.500h.01M8.500 14h7' },
     { id: 'capitals', name: 'Capitals', d: 'M4 20h16M5.500 17V10M10 17V10M14 17V10M18.500 17V10M4 9.500 12 4l8 5.500z' },
     { id: 'find', name: 'Find', d: 'M12 21s7-6 7-11.500a7 7 0 0 0-14 0C5 15 12 21 12 21zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z' },
-    { id: 'mix', name: 'Mix', d: 'M4 7h3.500c5 0 4 10 9 10H20M4 17h3.500c2 0 3-1.500 3.700-3.300M13 10.300C13.700 8.500 14.700 7 16.500 7H20M17.500 4.500 20 7l-2.500 2.500M17.500 14.500 20 17l-2.500 2.500' },
+    { id: 'outlines', name: 'Shapes', d: 'M8 4l6 1 5 4-1.500 5 1 4-6 2-3-3.500L4.500 15 6 10z' },
     { id: 'sprint', name: 'Sprint', d: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 13V9M9.500 2.500h5M18.500 6.500l1.300-1.300' },
-  ]
+    { id: 'mix', name: 'Mix', d: 'M4 7h3.500c5 0 4 10 9 10H20M4 17h3.500c2 0 3-1.500 3.700-3.300M13 10.300C13.700 8.500 14.700 7 16.500 7H20M17.500 4.500 20 7l-2.500 2.500M17.500 14.500 20 17l-2.500 2.500' },
+  ].filter((m) => m.id === 'mix' || (m.id === 'sprint' ? map === 'geography' : M.includes(m.id)))
   const count = (ms: string[], xs: string[]) => tally(progress.data, topic, ms, xs, Date.now()).have
   const started = $derived(count(M, all) > 0)
   const inGroup = (g: string) => places.filter((p) => p.group === g).map((p) => p.id!)
-  const have = (m: string) => count([m], ids)
+  const have = (m: string) => `${count([m], ids)} / ${askable(ids, m).length}`
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && go(home)} />
@@ -46,9 +48,9 @@
   </div>
   <div class="modes">
     {#each modes as m (m.id)}
-      <a class="card" href={m.id === 'sprint' ? `#/sprint${group ? `?group=${group}` : ''}` : roundLink(topic, m.id, group)}>
+      <a class={['card', { wide: m.id === 'mix' && modes.length % 2 }]} href={m.id === 'sprint' ? `#/sprint${group ? `?group=${group}` : ''}` : roundLink(topic, m.id, group)}>
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={m.d} /></svg>
-        <span class="muted">{m.id === 'sprint' ? '60 s' : m.id === 'mix' ? 'All four' : `${have(m.id)} / ${ids.length}`}</span><b>{m.name}</b>
+        <span class="muted">{m.id === 'sprint' ? '60 s' : m.id === 'mix' ? 'All of them' : have(m.id)}</span><b>{m.name}</b>
       </a>
     {/each}
   </div>
@@ -73,6 +75,9 @@
   @media (max-height: 660px) { .modes a { gap: 4px 6px !important; padding: 11px 16px !important; } }
   .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .modes a { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 9px 6px; padding: 13px 16px; }
+  .modes .wide { grid-column: 1 / -1; grid-template-columns: auto auto 1fr; }
+  .modes .wide b { grid-column: 2; grid-row: 1; }
+  .modes .wide span { grid-column: 3; }
   .modes .ic { width: 28px; height: 28px; stroke-width: 2; color: var(--accent); }
   .modes b { grid-column: 1 / -1; font-size: 17px; white-space: nowrap; letter-spacing: -.01em; }
   .modes span { text-align: right; white-space: nowrap; font-size: 14px; font-variant-numeric: tabular-nums; }
