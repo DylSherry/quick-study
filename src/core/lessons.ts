@@ -1,8 +1,9 @@
 // Learning where elements sit, a few neighbours at a time. Plain data and rules, no UI.
 import { isDue, isYours, itemState, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
+import { WORLD_LESSONS, STATE_LESSONS } from './courses'
 
-export type Lesson = { title: string; ids: string[]; clue: string }
+export type Lesson = { title: string; ids: string[]; clue: string; part?: string }
 // title | symbols | a true fact about where they sit
 const TABLE = `
 The very start|H He Li Be|The first four. H and He sit alone in the top corners.
@@ -45,18 +46,23 @@ export const LESSONS: Lesson[] = TABLE.trim().split('\n').map((l) => { const [ti
 /** Lessons keep their own record. They never add to the elements you've discovered, and playing never finishes a lesson. */
 export const lessonKey = (id: string) => `lessons/place/${id}`
 export const placed = (p: ProgressMap, id: string) => (p[lessonKey(id)]?.right ?? 0) > 0
-export const learned = (p: ProgressMap) => new Set(LESSONS.flatMap((l) => l.ids).filter((id) => placed(p, id))).size
+export const COURSES = { geography: WORLD_LESSONS, us: STATE_LESSONS, elements: LESSONS }
+export const learned = (p: ProgressMap, course = LESSONS) => new Set(course.flatMap((l) => l.ids).filter((id) => placed(p, id))).size
 /** Finished once you have placed every element in it. */
 export const isDone = (p: ProgressMap, l: Lesson) => l.ids.every((id) => placed(p, id))
-export const nextLesson = (p: ProgressMap) => LESSONS.findIndex((l) => !isDone(p, l))
+/** The order to take them in: the part of the world you chose to start with, then the rest as listed. */
+export const order = (course: Lesson[], first?: string) => { const all = course.map((_, i) => i); return [...all.filter((i) => course[i].part === first), ...all.filter((i) => course[i].part !== first)] }
+/** The first one not finished, or -1. */
+export const nextLesson = (p: ProgressMap, course = LESSONS, first?: string) => order(course, first).find((i) => !isDone(p, course[i])) ?? -1
 
 /** gap: which one goes here? place: tap where it goes. mix: the same, among others and with older ones. */
 export type Step = { stage: 'look' | 'gap' | 'place' | 'mix'; id: string; hide: string[]; old?: boolean }
 const shuffle = <T>(a: T[], rng: () => number) => a.map((v) => [rng(), v] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1])
 
 /** Earlier elements worth bringing back: the ones closest to being forgotten first. */
-export function comeback(n: number, progress: ProgressMap, now: number, rng: () => number, count = 3): string[] {
-  const own = LESSONS[n].ids, before = [...new Set(LESSONS.slice(0, n).flatMap((l) => l.ids))].filter((id) => !own.includes(id) && placed(progress, id))
+export function comeback(n: number, progress: ProgressMap, now: number, rng: () => number, count = 3, course = LESSONS): string[] {
+  // Stay in the same part of the world, or the globe would have to jump about.
+  const own = course[n].ids, before = [...new Set(course.filter((l, i) => i !== n && (course === LESSONS ? i < n : l.part === course[n].part)).flatMap((l) => l.ids))].filter((id) => !own.includes(id) && placed(progress, id))
   const need = (id: string) => { const p = progress[lessonKey(id)]; return isDue(p, now) ? 1 + urgency(p, now) : 0 }
   return shuffle(before, rng).sort((a, b) => need(b) - need(a)).slice(0, count)
 }

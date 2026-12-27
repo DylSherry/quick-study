@@ -1,22 +1,27 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { LESSONS, buildLesson, again, comeback, nextLesson, lessonKey, learned, type Step } from '../core/lessons'
-  import { stage, globe, elements, viewGroup, lessonBoard, lessonView, lessonWorld } from '../lib/stage.svelte'
-  import { FAMILY_HUES, hue } from '../globe/palette'
+  import { COURSES, buildLesson, again, comeback, nextLesson, lessonKey, learned, type Step } from '../core/lessons'
+  import facts from '../globe/facts.json'
+  import { stage, globe, elements, viewGroup, closeUp, lessonBoard, lessonView, lessonWorld, labels, label, ATLASES, type AtlasId } from '../lib/stage.svelte'
+  import { hue } from '../globe/palette'
   import { progress, answer } from '../lib/progress.svelte'
-  import { go, lessonLink } from '../lib/router.svelte'
+  import { go, lessonLink, learnLink, tabLink } from '../lib/router.svelte'
   import { ding, thud, fanfare } from '../lib/sfx'
+  import Flag from '../lib/Flag.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
 
-  let { n }: { n: number } = $props()
+  let { map, n }: { map: AtlasId; n: number } = $props()
   // svelte-ignore state_referenced_locally
-  const lesson = LESSONS[n] ?? LESSONS[0], ids = lesson.ids
-  const at = new Map(elements.map((e, i) => [e.id!, i])), el = (id: string) => elements[at.get(id)!]
+  const course = COURSES[map], a = ATLASES[map], flat = !!a.flat, lesson = course[n] ?? course[0], ids = lesson.ids
+  const at = a.indexOf, place = (id: string) => a.places[at.get(id)!], el = (id: string) => elements[at.get(id)!], colour = (id: string) => a.hues[place(id).group!]
+  const F = facts as unknown as Record<string, { near: string[]; capital?: string }>, capital = (id: string) => place(id).capital ?? F[id]?.capital ?? ''
+  /** Neighbours to name on the globe, for bearings. */
+  const around = flat ? [] : [...new Set(ids.flatMap((id) => F[id].near))].filter((id) => !ids.includes(id) && at.has(id))
   const NAMES = { look: 'Look', gap: 'Fill the gap', place: 'Place it', mix: 'Mix' }
 
   // Squares left empty in the mix besides the ones asked, so being empty isn't a clue.
-  const taught = LESSONS.slice(0, n).flatMap((l) => l.ids), pick = <T,>(a: T[], k: number) => [...a].sort(() => Math.random() - 0.5).slice(0, k)
-  const old = comeback(n, progress.data, Date.now(), Math.random)
+  const taught = course.filter((l, i) => i !== n && (flat ? i < n : l.part === lesson.part)).flatMap((l) => l.ids), pick = <T,>(a: T[], k: number) => [...a].sort(() => Math.random() - 0.5).slice(0, k)
+  const old = comeback(n, progress.data, Date.now(), Math.random, 3, course)
   let steps = $state.raw<Step[]>(buildLesson(ids, old, pick(taught.filter((x) => !old.includes(x)), 2), Math.random))
   let i = $state(0)
   /** Already put back in this part. */
@@ -39,14 +44,20 @@
     untrack(() => {
       const q = steps[i], first = i === 0 || steps[i - 1].stage !== q.stage
       hint = ''
-      lessonBoard(ids, holes(q), q.stage === 'gap' ? q.id : null)
-      if (q.stage === 'mix') lessonView(ids, true)
+      lessonBoard(ids, holes(q), q.stage === 'gap' ? q.id : null, q.stage === 'mix' ? [] : around)
+      if (q.stage === 'mix') lessonView(q.hide, true)
       else if (first || q.stage === 'place') lessonView(ids)
     })
     g.onTap = (k) => {
       if (told) return next()
-      const q = steps[i], id = k >= 0 ? elements[k].id! : ''
-      if ((q.stage === 'place' || q.stage === 'mix') && holes(q).includes(id)) settle(id)
+      const q = steps[i], id = (k >= 0 && a.places[k].id) || ''
+      if (q.stage !== 'place' && q.stage !== 'mix') return
+      const open = holes(q).map((x) => at.get(x)!), near = (reach: number) => { const n = 'nearest' in g ? g.nearest(open, reach) : -1; return n < 0 ? null : a.places[n].id! }
+      // Right on the middle of a sliver like Gambia counts as that one. A near miss on something else is taken as meant too.
+      const meant = near(9) ?? (open.some((x) => a.places[x].id === id) ? id : near(18))
+      if (meant) settle(meant)
+      // Tapping something else is no mistake: just say what it is.
+      else if (id && !flat) hint = place(id).name
     }
     g.onCrowd = () => { if (told) { next(); return false } if (!['place', 'mix'].includes(steps[i].stage)) return false; hint = 'Now tap it'; return true }
     return () => { g.onTap = () => {}; g.onCrowd = null }
@@ -55,16 +66,16 @@
   function settle(id: string) {
     if (told || !globe) return
     const q = steps[i], ok = id === q.id, k = at.get(q.id)!
-    told = { ok, given: el(id).name }; toldAt = Date.now()
+    told = { ok, given: place(id).name }; toldAt = Date.now()
     if (ok) ding(1); else thud()
     navigator.vibrate?.(ok ? 12 : [25, 40, 25])
     if (ok && q.stage !== 'mix') filled.push(q.id)
     // Lessons keep their own record, apart from playing. A slip on something you've just met is never held against you.
     if (q.stage === 'mix' && (ok || q.old)) answer(lessonKey(q.id), ok)
     if (!ok) steps = again(steps, i)
-    globe.paint(k, FAMILY_HUES[el(q.id).group], !ok)
-    globe.select(k)
-    if (!ok && q.stage !== 'gap') globe.flyTo(k, Math.max(globe.zoom, 2.2))
+    globe.paint(k, colour(q.id), !ok)
+    globe.select(k); label(q.id, 'main')
+    if (!ok && q.stage !== 'gap') globe.flyTo(k, flat ? Math.max(globe.zoom, 2.2) : Math.max(globe.zoom, Math.min(4, closeUp(place(q.id)))))
     wait = setTimeout(next, ok ? 750 : 2300)
   }
   function next() {
@@ -82,14 +93,14 @@
     if (!over || stage.status !== 'ready' || !globe) return
     const g = globe, timers: ReturnType<typeof setTimeout>[] = []
     untrack(() => {
-      lessonWorld(ids); viewGroup(null)
-      ids.forEach((id, k) => timers.push(setTimeout(() => g.paint(at.get(id)!, FAMILY_HUES[el(id).group], true), 650 + k * 200)))
+      lessonWorld(ids); viewGroup(map === 'geography' ? lesson.part! : null)
+      ids.forEach((id, k) => timers.push(setTimeout(() => g.paint(at.get(id)!, colour(id), true), 650 + k * 200)))
       fanfare()
     })
     return () => timers.forEach(clearTimeout)
   })
-  const up = $derived(nextLesson(progress.data)), known = $derived(learned(progress.data))
-  onMount(() => () => clearTimeout(wait))
+  const up = $derived(nextLesson(progress.data, course, a.first)), known = $derived(learned(progress.data, course))
+  onMount(() => () => { clearTimeout(wait); labels.list = [] })
 </script>
 
 <svelte:window onclick={(e) => { if (told && !over && !(e.target as Element).closest('.round, canvas')) next() }} />
@@ -97,28 +108,28 @@
 <section class="screen over">
   <div class="card tight">
     <div class="bar-top">
-      <button class="round" aria-label="Close" onclick={() => go('#/elements/learn')}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+      <button class="round" aria-label="Close" onclick={() => go(learnLink(map))}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <div class="what"><b>{lesson.title}</b><span class="muted">{over ? 'Lesson done' : NAMES[s.stage]}</span></div>
     </div>
     <div class="bar" role="progressbar" aria-valuenow={over ? 100 : Math.round((i / total) * 100)} aria-valuemin="0" aria-valuemax="100"><i style="width:{over ? 100 : (i / total) * 100}%"></i></div>
   </div>
   <GlobeSlot />
   {#if over}
-    <div class="words"><h1>{known} of 118</h1><p class="muted">learned in lessons</p></div>
-    <div class="acts"><button class="big" onclick={() => go('#/elements')}>Done</button>{#if up >= 0}<button class="big primary" onclick={() => go(lessonLink(up))}>Next lesson</button>{/if}</div>
+    <div class="card words"><h1>{known} of {a.ids.length}</h1><p class="muted">learned in lessons</p></div>
+    <div class="acts"><button class="big" onclick={() => go(tabLink(map, 'home'))}>Done</button>{#if up >= 0}<button class="big primary" onclick={() => go(lessonLink(map, up))}>Next lesson</button>{/if}</div>
   {:else if s.stage === 'look'}
     <div class="card look">
       <p class="clue">{lesson.clue}</p>
-      {#each ids as id (id)}{@const e = el(id)}<div class="row"><i style="background:{hue(e.group)}"></i><b>{e.name}</b><span class="muted">{e.note}</span></div>{/each}
+      {#each ids as id (id)}<div class={['row', { flagged: place(id).flag }]}>{#if place(id).flag}<Flag src={place(id).flag!} class="rf" />{:else}<i style="background:{hue(place(id).group!)}"></i>{/if}<b>{place(id).name}</b><span class="muted">{flat ? el(id).note : capital(id)}</span></div>{/each}
     </div>
     <button class="big primary" onclick={next}>Got it</button>
   {:else if s.stage === 'gap'}
     <div class="card slim"><p class="clue">{lesson.clue}</p></div>
-    <div class={['opts', { five: ids.length === 5, three: ids.length === 3 }]}>
-      {#each ids as id (id)}<button class={{ long: el(id).name.length > 10, right: told && id === s.id, wrong: told && !told.ok && el(id).name === told.given, dim: told && id !== s.id && el(id).name !== told.given }} onclick={() => settle(id)}><b>{el(id).symbol}</b>{el(id).name}</button>{/each}
+    <div class={['opts', { five: flat && ids.length === 5, three: flat && ids.length === 3, wide: !flat }]}>
+      {#each ids as id (id)}<button class={{ long: place(id).name.length > (flat ? 10 : 15), right: told && id === s.id, wrong: told && !told.ok && place(id).name === told.given, dim: told && id !== s.id && place(id).name !== told.given }} onclick={() => settle(id)}>{#if flat}<b>{el(id).symbol}</b>{:else if place(id).flag}<Flag src={place(id).flag!} class="of" />{/if}<span>{place(id).name}</span></button>{/each}
     </div>
   {:else}
-    <div class="card target">{#if clue}<p class="clue">{lesson.clue}</p>{:else}<span class="muted">Find</span><h1>{el(s.id).name}</h1><b class="sym">{el(s.id).symbol}</b>{/if}</div>
+    <div class="card target">{#if clue}<p class="clue">{lesson.clue}</p>{:else}<span class="muted">Find</span>{#if place(s.id).flag}<Flag src={place(s.id).flag!} class="tf" />{/if}<h1>{place(s.id).name}</h1>{#if flat}<b class="sym">{el(s.id).symbol}</b>{/if}{/if}</div>
     <div class="foot" aria-live="polite">
       {#if told}<span class={['pill', { ok: told.ok }]}>{told.ok ? 'Right' : `That was ${told.given}`}</span>
       {:else if hint}<span class="pill">{hint}</span>
@@ -147,6 +158,14 @@
   .opts button { height: 78px; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); border: 2px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 500; }
   .five button { font-size: 11.500px; letter-spacing: -.02em; }
   .five .long { font-size: 10px; letter-spacing: -.035em; }
+  .wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wide button { height: 54px; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 0 12px; font-size: 16px; font-weight: 600; text-align: left; line-height: 1.15; }
+  .wide .long { font-size: 13.500px; }
+  .wide button:last-child:nth-child(odd) { grid-column: 1 / -1; justify-content: center; }
+  .opts :global(.of) { width: 34px; border-radius: 5px; }
+  .flagged { grid-template-columns: 30px auto 1fr !important; align-items: center !important; }
+  .row :global(.rf) { width: 30px; border-radius: 4px; }
+  .target :global(.tf) { width: 34px; border-radius: 5px; align-self: center; }
   .opts b { font-size: 24px; line-height: 1.1; }
   .opts .right { background: var(--good-soft); border-color: var(--good); color: var(--good-text); box-shadow: none; }
   .opts .wrong { background: var(--bad-soft); border-color: var(--bad); color: var(--bad-text); box-shadow: none; }
@@ -158,7 +177,7 @@
   .foot { height: 44px; flex: none; display: grid; place-items: center; }
   .pill { background: var(--surface); color: var(--muted); border-radius: 99px; padding: 9px 16px; font-size: 15px; font-weight: 600; box-shadow: var(--shadow); }
   .pill.ok { color: var(--good); }
-  .words { text-align: center; flex: none; }
+  .words { text-align: center; flex: none; padding: 13px 16px 14px; border-radius: 26px; }
   .words h1 { font-size: 30px; letter-spacing: -.03em; }
   .words p { margin-top: 4px; font-size: 17px; }
   .acts { display: flex; gap: 10px; flex: none; }

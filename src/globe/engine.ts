@@ -89,6 +89,8 @@ export class Globe {
   onCrowd: (() => boolean) | null = null
   /** 'down' when upside down, 'pole' when looking at a pole, else 'up'. Fires as it changes. */
   onLean: (l: Lean) => void = () => {}
+  /** After every frame, for anything that has to follow the globe. */
+  onDraw: (() => void) | null = null
   onMotionEnd: (frames: number[]) => void = () => {}
 
   private gl!: WebGL2RenderingContext
@@ -416,6 +418,29 @@ export class Globe {
     u = use('dot')
     gl.uniform3f(u('uCol'), t.border[0] / 255, t.border[1] / 255, t.border[2] / 255)
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.dots.length)
+    this.onDraw?.()
+  }
+
+  /** Where a point on the globe is on the screen. front: 1 facing you, 0 at the edge, below 0 on the far side. */
+  project(lon: number, lat: number): { x: number; y: number; front: number } {
+    const [a, b, c] = toSphere(lon, lat), m = this.m, R = this.frame.r * this.zoom
+    return { x: (m[0] * a + m[3] * b + m[6] * c) * R + this.frame.x, y: this.frame.y - (m[1] * a + m[4] * b + m[7] * c) * R, front: m[2] * a + m[5] * b + m[8] * c }
+  }
+  /** Where the last tap landed, in CSS pixels. */
+  tapped = { x: 0, y: 0 }
+  /** The closest of these to the last tap, if it was within a finger's width. */
+  nearest(is: number[], reach = 18): number {
+    let best = reach, at = -1
+    for (const i of is) { const q = this.project(...this.places[i].center!), d = q.front > 0 ? Math.hypot(q.x - this.tapped.x, q.y - this.tapped.y) : Infinity; if (d < best) { best = d; at = i } }
+    return at
+  }
+  /** Roughly how wide a place is on the screen, in CSS pixels. */
+  sizeOf(i: number) { return (this.spots.find((s) => s.place === i)?.size ?? 0) * this.frame.r * this.zoom }
+  /** Bring these into view together, as close as they allow. */
+  show(is: number[], most = 7) {
+    const at = is.map((i) => ({ v: toSphere(...this.places[i].center!), half: Math.min(11, (this.places[i].wide ?? 0) * 0.55) })), n = [0, 1, 2].map((k) => at.reduce((s, p) => s + p.v[k], 0)), len = Math.hypot(...n) || 1
+    const far = Math.max(...at.map((p) => Math.acos(clamp((p.v[0] * n[0] + p.v[1] * n[1] + p.v[2] * n[2]) / len, -1, 1)) + p.half * RAD))
+    this.turnTo(Math.atan2(n[0], n[2]) / RAD, Math.asin(clamp(n[1] / len, -1, 1)) / RAD, clamp(0.88 / Math.sin(Math.min(far, 1.4)), 1, most))
   }
 
   /** Lon/lat under a screen point, or null off the globe. */
@@ -519,6 +544,7 @@ export class Globe {
       if (e.type === 'pointerup' && !this.pinched && this.travel < 9 && e.timeStamp - this.startT < 400) {
         const ll = this.unproject(e.clientX, e.clientY)
         if (ll) this.tap = toSphere(...ll)
+        this.tapped = { x: e.clientX, y: e.clientY }
         const near = this.onCrowd ? this.crowd(e.clientX, e.clientY) : 0
         if (near) { if (this.onCrowd!()) this.zoomAt(e.clientX, e.clientY, near) } else this.onTap(this.pick(e.clientX, e.clientY))
       } else if (a && z && z.t > a.t && e.timeStamp - z.t < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {

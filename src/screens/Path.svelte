@@ -1,23 +1,32 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { LESSONS, isDone, nextLesson } from '../core/lessons'
+  import { COURSES, isDone, nextLesson, order } from '../core/lessons'
   import { progress } from '../lib/progress.svelte'
-  import { elements } from '../lib/stage.svelte'
+  import { ATLASES, elements, type AtlasId } from '../lib/stage.svelte'
   import { hue } from '../globe/palette'
-  import { lessonLink } from '../lib/router.svelte'
-  const by = new Map(elements.map((e) => [e.id, e]))
-  const next = $derived(nextLesson(progress.data)), done = $derived(LESSONS.filter((l) => isDone(progress.data, l)).length)
+  import { lessonLink, tabLink } from '../lib/router.svelte'
+  import Flag from '../lib/Flag.svelte'
+  let { map }: { map: AtlasId } = $props()
+  // svelte-ignore state_referenced_locally
+  const course = COURSES[map], { places, indexOf, first } = ATLASES[map], list = order(course, first)
+  const el = new Map(elements.map((e) => [e.id, e])), at = (id: string) => places[indexOf.get(id)!]
+  const next = $derived(nextLesson(progress.data, course, first)), done = $derived(course.filter((l) => isDone(progress.data, l)).length)
   // Start where you left off.
-  onMount(() => { if (next > 2) document.querySelector('.now')?.scrollIntoView({ block: 'center' }) })
+  onMount(() => { if (list.indexOf(next) > 2) document.querySelector('.now')?.scrollIntoView({ block: 'center' }) })
 </script>
 
 <section class="screen scroll">
-  <div class="bar-top"><a class="round" href="#/elements" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a><h1>Learn</h1><span class="muted n"><b>{done}</b> / {LESSONS.length}</span></div>
-  {#each LESSONS as l, i (l.title)}
-    {@const ok = isDone(progress.data, l)}
-    <a class={['card', { now: i === next, ok }]} href={lessonLink(i)}>
-      <span class="dot">{#if ok}<svg class="ic" viewBox="0 0 24 24" aria-label="Done"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg>{:else}{i + 1}{/if}</span>
-      <span class="t"><b>{l.title}</b><span class="syms">{#each l.ids as id (id)}<i style="--c:{hue(by.get(id)!.group)}">{by.get(id)!.symbol}</i>{/each}</span></span>
+  <div class="bar-top"><a class="round" href={tabLink(map, 'home')} aria-label="Back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a><h1>Learn</h1><span class="muted n"><b>{done}</b> / {course.length}</span></div>
+  {#each list as i, k (i)}
+    {@const l = course[i]}{@const ok = isDone(progress.data, l)}
+    {#if l.part && l.part !== course[list[k - 1]]?.part}{@const own = course.filter((x) => x.part === l.part)}<h2><i style="background:{hue(l.part)}"></i>{l.part}<span class="muted">{own.filter((x) => isDone(progress.data, x)).length} / {own.length}</span></h2>{/if}
+    <a class={['card', { now: i === next, ok }]} href={lessonLink(map, i)}>
+      <span class="dot">{#if ok}<svg class="ic" viewBox="0 0 24 24" aria-label="Done"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg>{:else}{k + 1}{/if}</span>
+      <span class="t"><b>{l.title}</b>
+        {#if map === 'elements'}<span class="syms">{#each l.ids as id (id)}<i style="--c:{hue(el.get(id)!.group)}">{el.get(id)!.symbol}</i>{/each}</span>
+        {:else if map === 'geography'}<span class="syms">{#each l.ids as id (id)}<Flag src={at(id).flag!} alt={at(id).name} class="f" />{/each}</span>
+        {:else}<span class="muted names">{l.ids.map((id) => at(id).name).join(', ')}</span>{/if}
+      </span>
       <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
     </a>
   {/each}
@@ -35,6 +44,11 @@
   .dot .ic { stroke-width: 3; }
   .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
   .t b { font-size: 17px; }
+  h2 { display: flex; align-items: center; gap: 9px; font-size: 18px; padding: 14px 4px 0; }
+  h2 i { width: 12px; height: 12px; border-radius: 50%; }
+  h2 span { margin-left: auto; font-size: 15px; font-weight: 600; }
+  .names { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .syms :global(.f) { width: 31px; border-radius: 5px; }
   .syms { display: flex; gap: 5px; }
   .syms i { font-style: normal; font-weight: 700; font-size: 14px; min-width: 33px; text-align: center; padding: 3px 5px; border-radius: 8px; background: color-mix(in srgb, var(--c) 24%, transparent); }
 </style>

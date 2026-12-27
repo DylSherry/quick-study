@@ -1,9 +1,10 @@
 // One globe for the whole app. Screens say where it sits; it glides between them.
+import { untrack } from 'svelte'
 import { Globe, type Frame, type Lean, type Place, type RGB } from '../globe/engine'
 import { Table, type Cell } from '../globe/table'
 import topics from 'virtual:topics'
 import { canAsk } from '../core/round'
-import { landmarks, placed } from '../core/lessons'
+import { landmarks, placed, learned, COURSES } from '../core/lessons'
 import { HUES, STATE_HUES, FAMILY_HUES, LOOKS, VIEWS, NORTH_AMERICA, mix } from '../globe/palette'
 import data from '../globe/places.json'
 import states from '../globe/us.json'
@@ -86,24 +87,44 @@ export function showLandmarks(target: string) {
   const see = landmarks(elements as { id: string; center: [number, number] }[], progress.data, target, Date.now(), Math.random)
   globe.mark(new Map(elements.flatMap((e, i) => (see.has(e.id!) ? [[i, e.symbol] as [number, string]] : []))))
 }
-/** A lesson: the group in full colour, the rest faint, and empty squares to fill. */
-export function lessonBoard(group: string[], holes: string[], ask: string | null) {
-  if (!(globe instanceof Table)) return
-  const l = look(), at = (id: string) => ATLASES.elements.indexOf.get(id)!
-  globe.setTheme(l.t); globe.labels = false; globe.select(-1)
-  globe.setColors((i) => { const e = elements[i], h = FAMILY_HUES[e.group]; return group.includes(e.id!) ? h : mix(h, l.t.tick, 0.2) })
-  const marks = new Map(elements.flatMap((e, i) => (holes.includes(e.id!) ? [] : [[i, e.symbol] as [number, string]])))
-  if (ask) marks.set(at(ask), '?')
-  globe.mark(marks, holes.map(at))
+/** Names shown on the globe during a lesson. main: one of the group. ask: the one in question. near: a neighbour, for bearings. */
+export type Label = { id: string; text: string; kind: 'main' | 'ask' | 'near' }
+export const labels = $state<{ list: Label[] }>({ list: [] })
+export const label = (id: string, kind: Label['kind']) => { const p = placeOf(id); if (!stage.flat && !labels.list.some((l) => l.id === id && l.kind === kind)) labels.list = [...labels.list.filter((l) => l.id !== id), { id, text: p.name, kind }] }
+const placeOf = (id: string) => { const a = atlas(); return a.places[a.indexOf.get(id)!] }
+/** A lesson: the group in full colour, the rest faint, and the empty ones waiting for a name. near: what to name around them. */
+export function lessonBoard(group: string[], holes: string[], ask: string | null, near: string[] = []) {
+  if (!globe) return
+  const l = look(), a = atlas(), at = (id: string) => a.indexOf.get(id)!
+  globe.setTheme(l.t); globe.select(-1)
+  if (globe instanceof Table) {
+    globe.labels = false
+    globe.setColors((i) => { const e = elements[i], h = FAMILY_HUES[e.group]; return group.includes(e.id!) ? h : mix(h, l.t.tick, 0.2) })
+    const marks = new Map(elements.flatMap((e, i) => (holes.includes(e.id!) ? [] : [[i, e.symbol] as [number, string]])))
+    if (ask) marks.set(at(ask), '?')
+    globe.mark(marks, holes.map(at))
+    return
+  }
+  const asked: RGB = isDark(settings.theme) ? [236, 241, 247] : [40, 50, 66], open = mix(asked, l.land, 0.42)
+  globe.setColors((i) => { const { id, group: g, water } = a.places[i]; return water ? l.t.ocean : !id ? l.other : id === ask ? asked : holes.includes(id) ? open : group.includes(id) ? a.hues[g!] : l.land })
+  // A speck needs its marker swollen to be seen at all.
+  if (ask && a.places[at(ask)].dot) { globe.paint(at(ask), asked); globe.select(at(ask)) }
+  labels.list = [...(ask ? [{ id: ask, text: '?', kind: 'ask' as const }] : []), ...group.filter((id) => !holes.includes(id)).map((id) => ({ id, text: placeOf(id).name, kind: 'main' as const })), ...near.map((id) => ({ id, text: placeOf(id).name, kind: 'near' as const }))]
 }
 /** What lessons have taught you so far, and nothing from playing. The new ones start grey, ready to colour in. */
 export function lessonWorld(fresh: string[]) {
-  if (!(globe instanceof Table)) return
-  const l = look()
-  globe.setTheme(l.t); globe.labels = true; globe.select(-1)
-  globe.setColors((i) => { const e = elements[i]; return placed(progress.data, e.id!) && !fresh.includes(e.id!) ? FAMILY_HUES[e.group] : l.t.tick })
+  if (!globe) return
+  const l = look(), a = atlas(), had = (id: string | null) => !!id && placed(progress.data, id) && !fresh.includes(id)
+  globe.setTheme(l.t); globe.select(-1); labels.list = []
+  if (globe instanceof Table) { globe.labels = true; globe.setColors((i) => { const e = elements[i]; return had(e.id) ? FAMILY_HUES[e.group] : l.t.tick }); return }
+  globe.progress = learned(progress.data, COURSES[on]) / a.ids.length
+  globe.setColors((i) => { const { id, group: g, water } = a.places[i]; return water ? l.t.ocean : !id ? l.other : had(id) ? a.hues[g!] : l.land })
 }
-export const lessonView = (group: string[], whole = false) => { if (globe instanceof Table) { if (whole) globe.level(1); else globe.show(group.map((id) => ATLASES.elements.indexOf.get(id)!), 3.4) } }
+/** Close in on these, or for elements the whole table. */
+export function lessonView(ids: string[], whole = false) {
+  const a = atlas(), is = ids.map((id) => a.indexOf.get(id)!)
+  if (globe instanceof Table) { if (whole) globe.level(1); else globe.show(is, 3.4) } else globe?.show(is, 13)
+}
 
 const START_KEY = 'study.start.v1'
 try { const g = localStorage.getItem(START_KEY); if (g && HUES[g]) ATLASES.geography.first = g } catch { /* default */ }
@@ -139,7 +160,8 @@ function fit(glide: boolean) {
 
 /** Svelte attachment: the globe rests inside this element while it is on screen. */
 export function globeSlot(el: HTMLElement) {
-  const glide = stage.shown
+  // Untracked: this sets the very thing it reads, so watching it would go round for ever.
+  const glide = untrack(() => stage.shown)
   slot = el; stage.shown = true
   fit(glide)
   const o = new ResizeObserver(() => { if (slot === el) fit(true) })

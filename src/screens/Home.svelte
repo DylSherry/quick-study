@@ -47,8 +47,7 @@
     <div><h1>{title}</h1>{#if all.fading.length}<Refresh n={all.fading.length} {topic} />{:else}<p class="muted">{unit} so far</p>{/if}</div>
     <p class="n"><b>{all.have}</b><span class="muted">/ {ids.length}</span></p>
   </div>
-  <GlobeSlot />
-  {#if map === 'elements'}<LearnCard />{/if}
+  {#if map === 'elements'}<GlobeSlot /><LearnCard {map} />{:else}<GlobeSlot>{#snippet corner()}<LearnCard {map} pill />{/snippet}</GlobeSlot>{/if}
   <a class="card go" href={roundLink(topic, 'today')}>
     <Ring value={done ? 1 : 0} color="var(--good)" track={done ? 'var(--good-track)' : 'var(--accent-track)'} text={done ? '' : '10'} tick={done} />
     <span class="t"><b>{done ? 'Done for today' : "Today's 10"}</b><span class="muted">{done ? 'Another 10 if you like' : plan}</span></span>

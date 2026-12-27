@@ -5,8 +5,8 @@ export type Route =
   | { name: 'explore'; map: MapId; place: string | null; open: boolean }
   | { name: 'birds' | 'settings' | 'credits' }
   | { name: 'learn'; topic: string }
-  | { name: 'path'; map: 'elements' }
-  | { name: 'lesson'; map: 'elements'; n: number }
+  | { name: 'path'; map: MapId }
+  | { name: 'lesson'; map: MapId; n: number }
   | { name: 'party'; win: string }
   | { name: 'sprint'; group: string | null }
   | { name: 'round'; topic: string; mode: string; group: string | null }
@@ -15,8 +15,10 @@ export function parseHash(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?')
   const [a, b, c] = path.split('/').filter(Boolean), q = new URLSearchParams(query)
   if (a === 'round' && b && c) return { name: 'round', topic: b, mode: c, group: q.get('group') }
-  if (a === 'elements' && b === 'learn') return { name: 'path', map: 'elements' }
-  if (a === 'lesson' && Number(b) >= 1) return { name: 'lesson', map: 'elements', n: Number(b) - 1 }
+  if (a === 'learn' && !b) return { name: 'path', map: 'geography' }
+  if (b === 'learn' && (a === 'elements' || a === 'states')) return { name: 'path', map: a === 'states' ? 'us' : a }
+  // #/lesson/3 is an element lesson, #/lesson/world/3 and #/lesson/states/3 the others.
+  if (a === 'lesson' && Number(c ?? b) >= 1) return { name: 'lesson', map: b === 'world' ? 'geography' : b === 'states' ? 'us' : 'elements', n: Number(c ?? b) - 1 }
   if (a === 'learn' && b) return { name: 'learn', topic: b }
   if (a === 'sprint') return { name: 'sprint', group: q.get('group') }
   if (a === 'party' && b) return { name: 'party', win: decodeURIComponent(b) }
@@ -32,7 +34,8 @@ export const router = $state({ route: parseHash(location.hash), run: 0 })
 addEventListener('hashchange', () => { router.route = parseHash(location.hash); router.run++ })
 
 export function go(hash: string) { location.hash = hash }
-export const lessonLink = (n: number) => `#/lesson/${n + 1}`
+export const lessonLink = (map: MapId, n: number) => `#/lesson/${map === 'geography' ? 'world/' : map === 'us' ? 'states/' : ''}${n + 1}`
+export const learnLink = (map: MapId) => `#/${map === 'us' ? 'states/' : map === 'elements' ? 'elements/' : ''}learn`
 export const roundLink = (topic: string, mode: string, group?: string | null) => `#/round/${topic}/${mode}${group ? `?group=${encodeURIComponent(group)}` : ''}`
 export const tabLink = (map: MapId, tab: 'home' | 'explore' | 'progress' | 'play') => `#/${[map === 'us' ? 'states' : map === 'elements' && 'elements', tab !== 'home' && tab].filter(Boolean).join('/')}`
 export const placeLink = (map: MapId, id: string | null, open = false) => (open && id ? `#/${map === 'us' ? 'state' : map === 'elements' ? 'element' : 'country'}/${id}` : `${tabLink(map, 'explore')}${id ? `?c=${id}` : ''}`)

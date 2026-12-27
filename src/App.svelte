@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { router } from './lib/router.svelte'
   import { applyTheme } from './lib/settings.svelte'
-  import { stage, openGlobe, openTable, isAtlas, dress, useAtlas } from './lib/stage.svelte'
+  import { stage, openGlobe, openTable, isAtlas, labels, dress, useAtlas } from './lib/stage.svelte'
   import Home from './screens/Home.svelte'
   import Explore from './screens/Explore.svelte'
   import Progress from './screens/Progress.svelte'
@@ -12,6 +12,7 @@
   import Learn from './screens/Learn.svelte'
   import Path from './screens/Path.svelte'
   import Lesson from './screens/Lesson.svelte'
+  import Labels from './lib/Labels.svelte'
   import Settings from './screens/Settings.svelte'
   import Credits from './screens/Credits.svelte'
   import Celebrate from './screens/Celebrate.svelte'
@@ -35,13 +36,14 @@
 <canvas {@attach once(openGlobe)} style:visibility={!stage.flat && stage.shown && stage.status === 'ready' ? 'visible' : 'hidden'} aria-label="Globe. Drag to spin, pinch to zoom, tap a country."></canvas>
 <canvas {@attach once(openTable)} style:visibility={stage.flat && stage.shown ? 'visible' : 'hidden'} aria-label="Periodic table. Pinch to zoom, tap an element."></canvas>
 
+{#if labels.list.length}<Labels />{/if}
 {#if r.name === 'home' && r.map === 'geography' && welcome.open && !guide.open}<Welcome />
 {:else if r.name === 'home' || r.name === 'play'}{#key r.map}<Home map={r.map} />{#if r.name === 'play'}<PlaySheet map={r.map} />{/if}{/key}
 {:else if r.name === 'explore'}{#key r.map}<Explore map={r.map} place={r.place} open={r.open} />{/key}
 {:else if r.name === 'progress'}{#key r.map}<Progress map={r.map} />{/key}
 {:else if r.name === 'round'}{#key `${r.topic}/${r.mode}/${r.group}`}<Round topic={r.topic} mode={r.mode} group={r.group} />{/key}
-{:else if r.name === 'path'}<Path />
-{:else if r.name === 'lesson'}{#key r.n}<Lesson n={r.n} />{/key}
+{:else if r.name === 'path'}{#key r.map}<Path map={r.map} />{/key}
+{:else if r.name === 'lesson'}{#key `${r.map}/${r.n}`}<Lesson map={r.map} n={r.n} />{/key}
 {:else if r.name === 'sprint'}{#key r.group}<Sprint group={r.group} />{/key}
 {:else if r.name === 'party'}{#key r.win}<Celebrate win={r.win} preview onNext={() => go('#/')} />{/key}
 {:else if r.name === 'birds'}<Birds />

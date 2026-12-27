@@ -115,7 +115,7 @@
   }
 
   /** A lesson already introduced it, so it needs no card. */
-  const seenIn = (id: string, m: string) => !!progress.data[`${topic}/${m}/${id}`]?.seen || (elem && m === 'find' && placed(progress.data, id))
+  const seenIn = (id: string, m: string) => !!progress.data[`${topic}/${m}/${id}`]?.seen || (m === 'find' && placed(progress.data, id))
   /** New in this mode. Typing only needs a card if the country itself is new. */
   const unseen = (a: Ask) => (a.modeId === 'type' ? !modeIds(t!).some((m) => seenIn(a.item.id, m)) : !seenIn(a.item.id, a.modeId))
 
