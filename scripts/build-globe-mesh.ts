@@ -26,7 +26,7 @@ for (const g of obj.geometries) {
   let i = id !== undefined ? slot.get(id)! : -1
   if (i < 0) { i = places.length; places.push({ id: null, name: g.properties.name }) } else found.add(id)
   const f: any = feature(w, g)
-  if (i < countries.length) places[i].wide = +((Math.sqrt(geoArea(f)) * 180) / Math.PI).toFixed(1) // rough width in degrees
+  if (i < countries.length) places[i].wide = Math.max(places[i].wide ?? 0, +((Math.sqrt(geoArea(f)) * 180) / Math.PI).toFixed(1)) // rough width in degrees
   const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
   for (const coordinates of polys) addShape(shapes, trace({ type: 'Polygon', coordinates }), i)
 }

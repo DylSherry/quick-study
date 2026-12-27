@@ -58,7 +58,9 @@ void main(){ float d=length(vC); float a=clamp(vR+1.2*uDpr-d+.5,0.,1.)*vA; if(a<
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const RAD = Math.PI / 180
-const MAX_ZOOM = 9
+const MAX_ZOOM = 14
+/** Smaller than this on screen (CSS pixels) is hard to hit with a finger. */
+const FINGER = 22
 // Flick feel. MAX_SPIN is only a sanity limit: normal swipes must stay well under it, or they all feel the same.
 const CARRY = 0.8, GLIDE_MS = 520, MAX_SPIN = 0.03 // radians per ms
 
@@ -82,6 +84,8 @@ export class Globe {
   private m: M3 = facing(18, 8, 0)
   progress = 0
   onTap: (place: number) => void = () => {}
+  /** Set while a tap counts as an answer. Called instead of onTap for a tap in a crowded spot; true zooms in there. */
+  onCrowd: (() => boolean) | null = null
   /** 'down' when upside down, 'pole' when looking at a pole, else 'up'. Fires as it changes. */
   onLean: (l: Lean) => void = () => {}
   onMotionEnd: (frames: number[]) => void = () => {}
@@ -92,6 +96,8 @@ export class Globe {
   private tex!: WebGLTexture
   private ranges: [number, number][] = []
   private dots: { place: number; at: [number, number, number]; size: number }[] = []
+  /** Every quiz place: its middle, and how big it is. */
+  private spots: { place: number; at: [number, number, number]; size: number }[] = []
   private state: Uint8Array
   private dpr = 1; private w = 1; private h = 1
   private frame: Frame = { x: 0, y: 0, r: 100 }
@@ -145,11 +151,13 @@ export class Globe {
       if (v < e[k * 2]) e[k * 2] = v
       if (v > e[k * 2 + 1]) e[k * 2 + 1] = v
     }
-    this.dots = this.places.flatMap((p, place) => {
-      if (!p.dot) return []
-      const e = ext[place], size = this.ranges[place][1] ? Math.hypot(e[1] - e[0], e[3] - e[2], e[5] - e[4]) : 0
-      return [{ place, at: toSphere(...p.center!), size }]
+    this.spots = this.places.flatMap((p, place) => {
+      if (!p.id || !p.center) return []
+      const e = ext[place], span = this.ranges[place][1] ? Math.hypot(e[1] - e[0], e[3] - e[2], e[5] - e[4]) : 0
+      // Go by area too, or scattered islands and long thin countries look bigger than they are to tap.
+      return [{ place, at: toSphere(...p.center), size: Math.min(span, ((p.wide ?? 90) * Math.PI) / 180 * 1.5) }]
     })
+    this.dots = this.spots.filter((s) => this.places[s.place].dot)
   }
 
   private setup() {
@@ -415,6 +423,26 @@ export class Globe {
     return [Math.atan2(p[0], p[2]) / RAD, Math.asin(clamp(p[1], -1, 1)) / RAD]
   }
 
+  /** If a finger here could mean several places and one of them is tiny, how far to zoom in first. Otherwise 0. */
+  crowd(x: number, y: number): number {
+    if (this.zoom >= 7) return 0
+    const R = this.frame.r * this.zoom, m = this.rot(), near = new Set<number>()
+    for (const r of [0, 6, 12]) for (let a = 0; a < (r ? 8 : 1); a++) {
+      const q = this.unproject(x + r * Math.cos((a * Math.PI) / 4), y + r * Math.sin((a * Math.PI) / 4)), i = q ? placeAt(this.mesh, q[0], q[1]) : -1
+      if (i >= 0 && this.places[i].id) near.add(i)
+    }
+    for (const { place, at: [a, b, c] } of this.spots) {
+      if (m[2] * a + m[5] * b + m[8] * c < 0.05) continue
+      if (Math.hypot((m[0] * a + m[3] * b + m[6] * c) * R + this.frame.x - x, this.frame.y - (m[1] * a + m[4] * b + m[7] * c) * R - y) < 14) near.add(place)
+    }
+    if (near.size < 2) return 0
+    const smallest = Math.min(...this.spots.filter((s) => near.has(s.place)).map((s) => s.size))
+    return smallest * R >= FINGER ? 0 : clamp((FINGER * 1.3) / (Math.max(smallest, 1e-4) * this.frame.r), this.zoom * 2, 10)
+  }
+
+  /** Fly in on a spot on the screen. */
+  zoomAt(x: number, y: number, zoom: number) { const ll = this.unproject(x, y); if (ll) this.turnTo(ll[0], ll[1], zoom) }
+
   pick(x: number, y: number): number {
     const ll = this.unproject(x, y)
     if (!ll) return -1
@@ -426,12 +454,12 @@ export class Globe {
     }
     const R = this.frame.r * this.zoom, m = this.rot()
     // Tiny countries get a bigger target: generous over sea, tighter over a neighbour's land.
-    let best = hit >= 0 ? 8 : 24, place = hit
+    let best = hit < 0 ? 24 : this.zoom >= 6 ? 14 : 8, place = hit
     const off = ([a, b, c]: [number, number, number]) => Math.hypot((m[0] * a + m[3] * b + m[6] * c) * R + this.frame.x - x, this.frame.y - (m[1] * a + m[4] * b + m[7] * c) * R - y)
     // A tap in the middle of a small neighbour means the neighbour, not the dot beside it.
     if (hit >= 0 && this.places[hit].center) best = Math.min(best, off(toSphere(...this.places[hit].center!)))
-    for (const d of this.dots) {
-      if (d.size * R > 14) continue
+    for (const d of this.spots) {
+      if (d.size * R > (this.places[d.place].dot ? 14 : FINGER)) continue
       const [a, b, c] = d.at
       if (m[2] * a + m[5] * b + m[8] * c < 0.05) continue
       const dist = off(d.at)
@@ -457,7 +485,7 @@ export class Globe {
       try { c.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
       if (!this.touches.size) {
         // Touching a spinning globe catches it, and that touch isn't a tap.
-        this.travel = Math.hypot(...this.vel) > 0.0002 || this.fly ? 99 : 0
+        this.travel = Math.hypot(...this.vel) > 0.0002 || (this.fly && this.fly.t < 0.8) ? 99 : 0
         this.startT = e.timeStamp; this.pinched = false; this.trail = []
       } else this.pinched = true
       this.fly = null; this.vel = [0, 0]; this.wheelTo = 0
@@ -487,7 +515,8 @@ export class Globe {
       if (e.type === 'pointerup' && !this.pinched && this.travel < 9 && e.timeStamp - this.startT < 400) {
         const ll = this.unproject(e.clientX, e.clientY)
         if (ll) this.tap = toSphere(...ll)
-        this.onTap(this.pick(e.clientX, e.clientY))
+        const near = this.onCrowd ? this.crowd(e.clientX, e.clientY) : 0
+        if (near) { if (this.onCrowd!()) this.zoomAt(e.clientX, e.clientY, near) } else this.onTap(this.pick(e.clientX, e.clientY))
       } else if (a && z && z.t > a.t && e.timeStamp - z.t < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const dt = Math.max(8, z.t - a.t), v = [((z.x - a.x) / dt) * CARRY, ((z.y - a.y) / dt) * CARRY]
         const f = Math.min(1, MAX_SPIN / Math.max(1e-9, Math.hypot(...v)))

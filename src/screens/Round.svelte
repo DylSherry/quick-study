@@ -10,6 +10,7 @@
   import { settings } from '../lib/settings.svelte'
   import { asset } from '../lib/asset'
   import { go, roundLink } from '../lib/router.svelte'
+  import { VIEWS } from '../globe/palette'
   import { quizFlag } from '../core/quizFlags'
   import { itemState, placeState, placeLevel, tally, LEVEL_NAMES, type Level } from '../core/knowledge'
   import { buildRound, todayRound, refreshRound, requeue, weave, type Ask } from '../core/round'
@@ -163,7 +164,7 @@
       const i = map!.indexOf.get(item.id)!
       globe.paint(i, HUES[places[i].group!], !ok)
       globe.select(i)
-      if (!ok) globe.flyTo(i, topic === 'us' ? Math.max(2.6, Math.min(globe.zoom, closeUp(places[i]))) : places[i].dot ? 4 : Math.max(1.6, Math.min(globe.zoom, 3)))
+      if (!ok) globe.flyTo(i, topic === 'us' ? Math.max(2.6, Math.min(globe.zoom, closeUp(places[i]))) : Math.max(1.6, Math.min(globe.zoom, 3), closeUp(places[i]) > 3 ? closeUp(places[i]) : 0))
     }
     wait = setTimeout(next, ok ? 900 : other ? 3600 : finding ? 2900 : 2300)
   }
@@ -226,10 +227,12 @@
       // Coming from cards, step back so the globe doesn't give the answer away.
       if (at === 0 || asks[at - 1]?.meet) viewGroup(group)
       else if (topic === 'us') { if (g.zoom > 3.6 && !group) viewGroup(null) }
-      else if (g.zoom > 2.5) g.zoomTo(1.4)
+      else { const rest = group ? VIEWS[group][2] : 1.4; if (g.zoom > rest * 1.5) group ? viewGroup(group) : g.zoomTo(rest) }
     })
     g.onTap = (i) => { if (told) skip(); else if (i >= 0 && places[i].id) settle(places[i].id === asks[at].item.id, places[i].name) }
-    return () => { g.onTap = () => {} }
+    g.onCrowd = () => { if (told) { skip(); return false } hint = 'Now tap it'; return true }
+    hint = ''
+    return () => { g.onTap = () => {}; g.onCrowd = null }
   })
 
   onMount(() => {
