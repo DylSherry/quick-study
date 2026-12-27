@@ -11,6 +11,10 @@ const lum = (c: RGB) => { const [r, g, b] = c.map((v) => ((v /= 255) <= 0.03928 
 const DARK: RGB = [13, 17, 23], WHITE: RGB = [255, 255, 255]
 const ink = (c: RGB) => (lum(c) > 0.24 ? DARK : WHITE)
 
+/** A picture of the whole table, with a little room around the edge. */
+type Shot = { c: HTMLCanvasElement; w: number; key: string }
+const EDGE = 0.35, SHOT_MAX = 2048, GLIDE = 420, SOFT = 14
+
 export class Table {
   zoom = 1
   progress = 0
@@ -31,16 +35,27 @@ export class Table {
   private pops = new Map<number, number>()
   private active = -1
   private vel = [0, 0]
-  /** wait: how long it has held back for a new screen to finish loading. */
-  private fly: { t: number; wait: number; a: number[]; b: number[] } | null = null
+  private fly: { a: number[]; b: number[] } | null = null
   /** Something other than a colouring-in changed, so everything needs drawing. */
   private all = true
+  /**
+   * A glide moves two pictures of the table, one with close-up lettering and one without, fading between them.
+   * The graphics chip does that by itself, so nothing is drawn until the glide lands and the real table takes over.
+   */
+  private film: HTMLDivElement
+  private shots: Shot[] = []
+  private runs: Animation[] = []
   private names = new Map<string, number>()
   private raf = 0; private last = 0
 
   constructor(canvas: HTMLCanvasElement, places: Cell[]) {
     this.canvas = canvas; this.places = places
     this.g = canvas.getContext('2d')!
+    this.film = document.createElement('div')
+    this.film.style.cssText = 'position:fixed;left:0;right:0;overflow:hidden;pointer-events:none;visibility:hidden'
+    // Soft edges above and below, like the drawn table has.
+    for (const side of ['top', 'bottom']) { const e = document.createElement('i'); e.style.cssText = `position:absolute;z-index:1;left:0;right:0;${side}:0;height:${SOFT}px;background:linear-gradient(to ${side === 'top' ? 'bottom' : 'top'},var(--bg),transparent)`; this.film.append(e) }
+    canvas.after(this.film)
     this.listen()
   }
   setTheme(t: Theme) { this.theme = t; this.wake() }
@@ -57,11 +72,19 @@ export class Table {
   }
   level(zoom = 1) { this.go(COLS / 2, ROWS / 2, zoom) }
   /** Straight back to the whole table, for when nobody is looking. */
-  rest() { this.fly = null; this.vel = [0, 0]; this.zoom = 1; this.hold(); this.wake() }
+  rest() { this.land(); this.vel = [0, 0]; this.zoom = 1; this.hold(); this.wake() }
   twirl() { this.level() }
   zoomTo(z: number) { this.go(this.cx, this.cy, z) }
-  setFrame(f: Frame & { w?: number; h?: number }, _glide = false) { this.frame = { x: f.x, y: f.y, w: f.w ?? f.r * 2, h: f.h ?? f.r * 2 }; this.hold(); this.wake() }
+  setFrame(f: Frame & { w?: number; h?: number }, _glide = false) {
+    const n = { x: f.x, y: f.y, w: f.w ?? f.r * 2, h: f.h ?? f.r * 2 }, o = this.frame
+    if (n.x === o.x && n.y === o.y && n.w === o.w && n.h === o.h) return
+    // The card below can change size mid-glide: carry on to the same spot in the new space.
+    const goal = this.fly?.b
+    this.land(); this.frame = n; this.hold(); this.wake()
+    if (goal) this.go(goal[0], goal[1], goal[2])
+  }
   resize(cssW: number, devW: number, devH: number) {
+    this.land(true)
     this.w = cssW; this.dpr = devW / cssW
     if (this.canvas.width !== devW || this.canvas.height !== devH) { this.canvas.width = devW; this.canvas.height = devH }
     cancelAnimationFrame(this.raf); this.raf = 0; this.draw(); this.wake()
@@ -78,33 +101,25 @@ export class Table {
     this.cx = side(this.frame.w, c.w, COLS, this.cx); this.cy = side(this.frame.h, c.h, ROWS, this.cy)
   }
   private go(x: number, y: number, z: number) {
-    this.vel = [0, 0]
+    this.land(); this.vel = [0, 0]
     const now = [this.cx, this.cy, this.zoom]
     // Aim for a spot that can really be reached, so the glide ends softly instead of hitting an edge.
     ;[this.cx, this.cy, this.zoom] = [x, y, z]; this.hold()
     const to = [this.cx, this.cy, this.zoom]
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.fly = null; this.wake(); return }
-    if (to.every((v, i) => Math.abs(v - now[i]) < 0.001)) { this.fly = null; this.wake(); return }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.wake(); return }
+    if (to.every((v, i) => Math.abs(v - now[i]) < 0.001)) { this.wake(); return }
     ;[this.cx, this.cy, this.zoom] = now
-    this.fly = { t: 0, wait: 0, a: now, b: to }
+    this.fly = { a: now, b: to }
     this.wake()
   }
   private wake(all = true) { this.all ||= all; if (!this.raf) { this.last = 0; this.raf = requestAnimationFrame(this.tick) } }
   private tick = (now: number) => {
-    const real = this.last ? now - this.last : 0, dt = Math.min(34, real || 16)
+    const dt = this.last ? Math.min(34, now - this.last) : 16
     this.last = now; this.raf = 0
     let more = false
-    // A screen that is still loading drops frames, so hold the glide until they come steadily.
-    if (this.fly && !this.fly.t && this.fly.wait < 400 && (!real || real > 45)) { this.fly.wait += real || 1; more = true }
-    else if (this.fly) {
-      const f = this.fly; f.t = Math.min(1, f.t + dt / 460)
-      const e = 1 - (1 - f.t) ** 3
-      this.zoom = f.a[2] * (f.b[2] / f.a[2]) ** e
-      // Move in step with the zoom, so the target travels in a straight line.
-      const k = Math.abs(f.b[2] - f.a[2]) < 0.01 ? e : (1 / f.a[2] - 1 / this.zoom) / (1 / f.a[2] - 1 / f.b[2])
-      this.cx = f.a[0] + (f.b[0] - f.a[0]) * k; this.cy = f.a[1] + (f.b[1] - f.a[1]) * k
-      if (f.t >= 1) this.fly = null; else more = true
-    } else if (Math.hypot(...this.vel) > 0.01) {
+    // Set off on the next frame, once whatever else changed with it is in place. Until it lands there is nothing to draw.
+    if (this.fly) { if (!this.runs.length) this.takeOff(); return }
+    if (Math.hypot(...this.vel) > 0.01) {
       const c = this.cell()
       this.cx -= (this.vel[0] * dt) / c.w; this.cy -= (this.vel[1] * dt) / c.h
       this.vel = this.vel.map((v) => v * 0.994 ** dt); this.hold(); more = true
@@ -114,30 +129,24 @@ export class Table {
     for (const [i, t] of this.pops) { const n = t + dt / 340; if (n >= 1) this.pops.delete(i); else { this.pops.set(i, n); more = true } }
     if (whole) this.draw(); else for (const i of popping) this.draw(i)
     if (more || this.touches.size) this.raf = requestAnimationFrame(this.tick)
+    // In a Find round the next move is nearly always a tap that zooms in, so have its pictures ready.
+    clearTimeout(this.soon)
+    if (!more && !this.touches.size && this.onCrowd) this.soon = window.setTimeout(() => { if (!this.fly && this.onCrowd && !this.touches.size && this.zoom < 1.01 && this.fit().w < FINGER) { this.shot(0, 46 / this.fit().w); this.shot(1, 1) } }, 180)
   }
 
   private box(i: number) {
     const { w, h } = this.cell(), [x, y] = this.places[i].center!
     return { x: this.frame.x + (x - 1 - this.cx) * w, y: this.frame.y + (y - 1 - this.cy) * h, w, h }
   }
-  /** Everything, or only the patch around one cell. */
-  private draw(only = -1) {
-    const { g, dpr: k, frame: f } = this
-    if (!this.theme || !this.colours.length) return
-    const c = this.cell(), p = only < 0 ? null : this.box(only)
-    g.setTransform(1, 0, 0, 1, 0, 0)
-    // Room for a cell to swell as it colours in, and for the ring around a chosen one.
-    const patch = p && [p.x - c.w * 0.3, p.y - c.h * 0.3, c.w * 1.6, c.h * 1.6]
-    g.save()
-    if (patch) { const [x, y, w, h] = patch.map((v) => Math.round(v * k)); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.clearRect(x, y, w, h) } else g.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    const gap = Math.max(1, Math.round(c.w * 0.07 * k)), rad = c.w * 0.2 * k, top = f.y - f.h / 2
+  /** Draw cells of this size, with the table's top left corner at x0, y0 (CSS pixels, k device pixels each). */
+  private cells(g: CanvasRenderingContext2D, c: { w: number; h: number }, x0: number, y0: number, k: number, want: (i: number, x: number, y: number) => boolean) {
+    const gap = Math.max(1, Math.round(c.w * 0.07 * k)), rad = c.w * 0.2 * k
     const order = this.places.map((_, i) => i).sort((a, b) => Number(this.pops.has(a) || a === this.active) - Number(this.pops.has(b) || b === this.active))
     for (const i of order) {
-      const b = this.box(i)
-      if (b.x + b.w < 0 || b.x > this.w || b.y + b.h < top - 20 || b.y > top + f.h + 20) continue
-      if (patch && (b.x + b.w * 1.3 < patch[0] || b.x - b.w * 0.3 > patch[0] + patch[2] || b.y + b.h * 1.3 < patch[1] || b.y - b.h * 0.3 > patch[1] + patch[3])) continue
+      const [col0, row0] = this.places[i].center!, bx = x0 + (col0 - 1) * c.w, by = y0 + (row0 - 1) * c.h
+      if (!want(i, bx, by)) continue
       // Whole device pixels keep every edge sharp.
-      let x = Math.round(b.x * k), y = Math.round(b.y * k), w = Math.round((b.x + b.w) * k) - x - gap, h = Math.round((b.y + b.h) * k) - y - gap
+      let x = Math.round(bx * k), y = Math.round(by * k), w = Math.round((bx + c.w) * k) - x - gap, h = Math.round((by + c.h) * k) - y - gap
       const t = this.pops.get(i), grow = t === undefined ? 0 : Math.sin(Math.PI * t) * 0.3
       if (grow) { x -= (w * grow) / 2; y -= (h * grow) / 2; w *= 1 + grow; h *= 1 + grow }
       const col = this.colours[i], plain = Math.max(...col) - Math.min(...col) < 40
@@ -159,9 +168,70 @@ export class Table {
       }
       if (big) { g.font = `600 ${Math.max(9 * k, w * 0.19)}px Inter, system-ui, sans-serif`; g.textAlign = 'left'; g.globalAlpha = 0.8; g.fillText(String(e.number), x + w * 0.11, y + Math.max(9 * k, w * 0.19) + h * 0.07); g.globalAlpha = 1 }
     }
+  }
+  /** A picture at this zoom, reused as long as the table still looks the same. */
+  private shot(n: number, zoom: number): Shot {
+    const f = this.fit(), c = { w: f.w * zoom, h: f.h * zoom }, W = (COLS + EDGE * 2) * c.w, H = (ROWS + EDGE * 2) * c.h, k = Math.min(this.dpr, SHOT_MAX / W)
+    const key = [c.w, c.h, k, this.labels, this.active, [...this.told], this.colours.join(';'), this.fonts].join('|')
+    const old = this.shots[n]
+    if (old?.key === key) return old
+    const e = old?.c ?? document.createElement('canvas')
+    if (!old) this.film.prepend(e)
+    e.width = Math.round(W * k); e.height = Math.round(H * k)
+    e.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:0 0;will-change:transform,opacity`
+    this.cells(e.getContext('2d')!, c, EDGE * c.w, EDGE * c.h, k, () => true)
+    return (this.shots[n] = { c: e, w: zoom, key })
+  }
+  /** Bumped when the real lettering arrives, so older pictures aren't reused. */
+  fonts = 0
+  private soon = 0
+  private takeOff() {
+    const { a, b } = this.fly!, f = this.fit(), zs = [Math.max(a[2], b[2]), Math.min(a[2], b[2])], box = this.frame, top = box.y - box.h / 2 - SOFT, out = b[2] < a[2]
+    this.film.style.top = `${top}px`; this.film.style.height = `${box.h + SOFT * 2}px`
+    const at = ([x, y, z]: number[], own: number) => `translate(${box.x - (x + EDGE) * f.w * z}px,${box.y - top - (y + EDGE) * f.h * z}px) scale(${z / own})`
+    const timing = { duration: GLIDE, easing: 'cubic-bezier(.25,.8,.35,1)', fill: 'both' } as const
+    this.runs = zs.map((z, n) => {
+      const s = this.shot(n, z)
+      // The far-off look sits underneath; the close-up one fades in or out over it.
+      return s.c.animate([{ transform: at(a, z) }, { transform: at(b, z) }], timing)
+    })
+    this.runs.push(this.shots[0].c.animate([{ opacity: out ? 1 : 0 }, { opacity: out ? 0 : 1 }], { ...timing, easing: 'linear' }))
+    this.film.append(...[...this.film.querySelectorAll('i')])
+    this.film.style.visibility = 'visible'
+    this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    this.runs[0].onfinish = () => this.land(true)
+  }
+  /** How far along the glide is, 0 to 1. */
+  private get along() { return Number(this.runs[0]?.effect?.getComputedTiming().progress ?? 0) }
+  /** Hand back to the drawn table, wherever the glide has got to. */
+  private land(done = false) {
+    if (!this.fly) return
+    const { a, b } = this.fly, t = done ? 1 : this.along, z = a[2] + (b[2] - a[2]) * t
+    // The picture slides in step with its size, so the middle follows from that.
+    const k = Math.abs(b[2] - a[2]) < 0.001 ? t : ((1 / a[2] - 1 / z) / (1 / a[2] - 1 / b[2]))
+    ;[this.cx, this.cy, this.zoom] = done ? b : [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, z]
+    this.fly = null; const runs = this.runs; this.runs = []
+    this.draw(); this.film.style.visibility = 'hidden'
+    runs.forEach((r) => { r.onfinish = null; r.cancel() })
+    this.wake()
+  }
+  /** Everything, or only the patch around one cell. */
+  private draw(only = -1) {
+    const { g, dpr: k, frame: f } = this
+    if (!this.theme || !this.colours.length) return
+    const c = this.cell(), top = f.y - f.h / 2, x0 = f.x - this.cx * c.w, y0 = f.y - this.cy * c.h, p = only < 0 ? null : this.box(only)
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    // Room for a cell to swell as it colours in, and for the ring around a chosen one.
+    const patch = p && [p.x - c.w * 0.3, p.y - c.h * 0.3, c.w * 1.6, c.h * 1.6]
+    g.save()
+    if (patch) { const [x, y, w, h] = patch.map((v) => Math.round(v * k)); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.clearRect(x, y, w, h) } else g.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    this.cells(g, c, x0, y0, k, (_, x, y) => {
+      if (x + c.w < 0 || x > this.w || y + c.h < top - 20 || y > top + f.h + 20) return false
+      return !patch || !(x + c.w * 1.3 < patch[0] || x - c.w * 0.3 > patch[0] + patch[2] || y + c.h * 1.3 < patch[1] || y - c.h * 0.3 > patch[1] + patch[3])
+    })
     // Zoomed in, the table fades out before it reaches the text above and below it.
     if (this.zoom > 1.01) {
-      const H = this.canvas.height, a = top * k, z = (top + f.h) * k, soft = 14 * k
+      const H = this.canvas.height, a = top * k, z = (top + f.h) * k, soft = SOFT * k
       if (!patch) { g.clearRect(0, 0, this.canvas.width, Math.max(0, a - soft)); g.clearRect(0, z + soft, this.canvas.width, Math.max(0, H - z - soft)) }
       g.globalCompositeOperation = 'destination-out'
       const fade = (from: number, to: number) => { const l = g.createLinearGradient(0, from, 0, to); l.addColorStop(0, '#000'); l.addColorStop(1, '#0000'); return l }
@@ -199,8 +269,8 @@ export class Table {
     c.addEventListener('pointerdown', (e) => {
       if (this.touches.size >= 2) return
       try { c.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
-      if (!this.touches.size) { travel = Math.hypot(...this.vel) > 0.08 || (this.fly && this.fly.t < 0.7) ? 99 : 0; start = e.timeStamp; pinched = false; trail = [] } else pinched = true
-      this.fly = null; this.vel = [0, 0]
+      if (!this.touches.size) { travel = Math.hypot(...this.vel) > 0.08 || (this.fly && this.along < 0.85) ? 99 : 0; start = e.timeStamp; pinched = false; trail = [] } else pinched = true
+      this.land(); this.vel = [0, 0]
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.wake()
     })
     c.addEventListener('pointermove', (e) => {
@@ -225,6 +295,6 @@ export class Table {
       this.wake()
     }
     c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end)
-    c.addEventListener('wheel', (e) => { e.preventDefault(); this.fly = null; about(e.clientX, e.clientY, this.zoom * Math.exp(-e.deltaY * 0.002)); this.hold(); this.wake() }, { passive: false })
+    c.addEventListener('wheel', (e) => { e.preventDefault(); this.land(); about(e.clientX, e.clientY, this.zoom * Math.exp(-e.deltaY * 0.002)); this.hold(); this.wake() }, { passive: false })
   }
 }

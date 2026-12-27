@@ -181,7 +181,7 @@ export function openTable(canvas: HTMLCanvasElement) {
   if (import.meta.env.DEV || location.hostname === 'localhost') Object.assign(window, { __table: table })
   if (stage.flat) { globe = table; ready() }
   // The labels are drawn, so draw them again once the font is in.
-  document.fonts?.load('700 20px Inter').then(() => table?.select(-1)).catch(() => {})
+  document.fonts?.load('700 20px Inter').then(() => { if (table) { table.fonts++; table.setTheme(look().t) } }).catch(() => {})
 }
 
 /** The table at rest, with no glide: for a screen that has plenty moving already. */
