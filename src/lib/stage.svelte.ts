@@ -1,5 +1,4 @@
 // One globe for the whole app. Screens say where it sits; it glides between them.
-import { gunzipSync } from 'fflate'
 import { Globe, type Frame, type Lean, type Place, type RGB } from '../globe/engine'
 import { Table, type Cell } from '../globe/table'
 import topics from 'virtual:topics'
@@ -8,7 +7,8 @@ import { landmarks, placed } from '../core/lessons'
 import { HUES, STATE_HUES, FAMILY_HUES, LOOKS, VIEWS, NORTH_AMERICA, mix } from '../globe/palette'
 import data from '../globe/places.json'
 import states from '../globe/us.json'
-import { buildMesh, decode, type Mesh } from '../globe/mesh'
+import type { Mesh } from '../globe/mesh'
+import { meshFor, meshNow } from './meshes'
 import { placeState, tally } from '../core/knowledge'
 import { progress } from './progress.svelte'
 import { settings, isDark } from './settings.svelte'
@@ -56,8 +56,8 @@ export const gained: string[] = []
 let slot: HTMLElement | null = null
 
 const look = () => LOOKS[isDark(settings.theme) ? 'dark' : 'light']
-export function worldColour(id: string, now = Date.now()): RGB {
-  const l = look(), a = atlas(), s = placeState(progress.data, a.topic, a.modes, id, now), h = a.hues[a.places[a.indexOf.get(id)!].group!]
+export function worldColour(id: string, now = Date.now(), l = look()): RGB {
+  const a = atlas(), s = placeState(progress.data, a.topic, a.modes, id, now), h = a.hues[a.places[a.indexOf.get(id)!].group!]
   return s === 'known' || s === 'learning' ? h : s === 'fading' ? mix(h, l.faded, 0.42) : l.land
 }
 
@@ -70,12 +70,12 @@ export function dress(kind: 'world' | 'plain', skip: string[] = []) {
   globe.setTheme(l.t)
   if (globe instanceof Table) {
     // Finding: families keep a hint of colour, but nothing says what it is.
-    const blank = kind === 'plain'
+    const blank = kind === 'plain', own = (id: string) => { const c = worldColour(id, now, l); return c === l.land ? l.t.tick : c }
     globe.labels = !blank
-    globe.setColors((i) => { const { id, group } = a.places[i]; return blank || skip.includes(id!) ? (blank ? mix(a.hues[group!], l.t.tick, 0.38) : l.t.tick) : (worldColour(id!, now) === l.land ? l.t.tick : worldColour(id!, now)) })
+    globe.setColors((i) => { const { id, group } = a.places[i]; return blank || skip.includes(id!) ? (blank ? mix(a.hues[group!], l.t.tick, 0.38) : l.t.tick) : own(id!) })
     return
   }
-  globe.setColors((i) => { const { id, water } = a.places[i]; return water ? l.t.ocean : !id ? l.other : kind === 'plain' || skip.includes(id) ? l.land : worldColour(id, now) })
+  globe.setColors((i) => { const { id, water } = a.places[i]; return water ? l.t.ocean : !id ? l.other : kind === 'plain' || skip.includes(id) ? l.land : worldColour(id, now, l) })
 }
 
 /** Meeting one: everything around it is labelled. */
@@ -151,14 +151,6 @@ export function globeSlot(el: HTMLElement) {
   }
 }
 
-const meshes: Partial<Record<AtlasId, Mesh>> = {}
-async function outlines(id: AtlasId) {
-  const res = await fetch(`${import.meta.env.BASE_URL}topics/${id}/globe.bin`)
-  if (!res.ok) throw new Error(String(res.status))
-  const raw = gunzipSync(new Uint8Array(await res.arrayBuffer()))
-  return new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1)
-}
-
 /** Try again once there's a connection, or the app is looked at again. */
 function whenBack(again: () => void) {
   const go = () => { if (!navigator.onLine || document.hidden) return; removeEventListener('online', go); document.removeEventListener('visibilitychange', go); again() }
@@ -174,19 +166,23 @@ export function useAtlas(id: AtlasId) {
   if (stage.flat) { if (table) { table.level(1); ready() } else stage.status = 'loading' }
   else if (!ball) stage.status = ballStatus // still opening: openGlobe picks this up
   else if (held === id) { ball.level(); ready() }
-  else load(id)
+  else load(id as GlobeId)
 }
 function ready() { fit(false); dress('world'); stage.status = 'ready' }
-async function load(id: AtlasId) {
+type GlobeId = Exclude<AtlasId, 'elements'>
+function put(id: GlobeId, mesh: Mesh) {
+  ball!.swap(ATLASES[id].places, mesh); held = id
+  if (id === 'us') ball!.jump(...NORTH_AMERICA)
+  ready()
+}
+async function load(id: GlobeId) {
   if (!ball) return
+  const now = meshNow(id)
+  if (now) return put(id, now) // already prepared: no gap at all
   stage.status = 'loading'
   try {
-    meshes[held] ??= ball.mesh
-    const mesh = (meshes[id] ??= buildMesh(decode(await outlines(id))))
-    if (on !== id) return // switched away while loading
-    ball.swap(ATLASES[id].places, mesh); held = id
-    if (id === 'us') ball.jump(...NORTH_AMERICA)
-    ready()
+    const mesh = await meshFor(id)
+    if (on === id) put(id, mesh) // unless switched away while loading
   } catch (e) { console.error(e); if (on === id) { stage.status = 'failed'; whenBack(() => { if (on === id && stage.status === 'failed') load(id) }) } }
 }
 
@@ -215,23 +211,33 @@ export function openTable(canvas: HTMLCanvasElement) {
 /** The table at rest, with no glide: for a screen that has plenty moving already. */
 export const restTable = () => table?.rest()
 
+const wanted = (): GlobeId => (atlas().flat ? 'geography' : (on as GlobeId))
+// Start on the surface straight away, alongside everything else.
+meshFor(/^#\/(states?|round\/us)\b/.test(location.hash) ? 'us' : 'geography').catch(() => { /* openGlobe deals with it */ })
+
+/** When things are quiet, get what's likely next ready. */
+function ahead() {
+  const go = () => { for (const id of ['geography', 'us'] as const) meshFor(id).catch(() => {}); import('../globe/shapes.json').catch(() => {}) }
+  setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 4000 }) : go()), 1500)
+}
+
 export async function openGlobe(canvas: HTMLCanvasElement) {
-  const want = (): AtlasId => (atlas().flat ? 'geography' : on)
   try {
-    let first = want(), data = await outlines(first)
-    if (first !== want()) data = await outlines((first = want()))
+    let first = wanted(), mesh = await meshFor(first)
+    if (first !== wanted()) mesh = await meshFor((first = wanted()))
     const g = new Globe(canvas, ATLASES[first].places)
     g.setTheme(look().t)
     g.onLean = (d) => { if (!stage.flat) stage.lean = d }
-    g.load(data)
+    g.load(mesh)
     ball = g; held = first
     if (first === 'us') g.jump(...NORTH_AMERICA)
     if (location.hostname === 'localhost') Object.assign(window, { __globe: g })
     sharp(canvas, g)
     ballStatus = 'ready'
+    ahead()
     if (stage.flat) return
     globe = g
-    if (held !== on) load(on); else ready()
+    if (held !== on) load(on as GlobeId); else ready()
   } catch (e) {
     console.error(e)
     setBall((e as Error).message === 'no-webgl' ? 'no-webgl' : 'failed')

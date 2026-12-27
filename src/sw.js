@@ -20,6 +20,8 @@ async function unpackFlags(c) {
   await Promise.all(need.map(([k, u]) => pack.has(u) && c.put(k, new Response(pack.get(u), { headers: { 'content-type': 'image/svg+xml' } }))))
 }
 
+let opened = null
+const store = () => (opened ??= caches.open(CACHE).catch((e) => { opened = null; throw e }))
 let busy = null
 /** Returns how many files are still missing. */
 function fill() {
@@ -53,7 +55,7 @@ self.addEventListener('fetch', (e) => {
   const k = byPath.get(u.pathname) ?? (e.request.mode === 'navigate' ? HOME : undefined)
   if (!k) return
   e.respondWith((async () => {
-    const c = await caches.open(CACHE), hit = await c.match(k)
+    const c = await store(), hit = await c.match(k)
     if (hit) return hit
     const r = await fetch(e.request)
     if (r.ok && r.type === 'basic') e.waitUntil(c.put(k, r.clone()))

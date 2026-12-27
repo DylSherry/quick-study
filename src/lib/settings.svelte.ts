@@ -23,7 +23,8 @@ export function saveSettings() {
   applyTheme()
 }
 
-export const isDark = (theme: Settings['theme']) => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+const night = matchMedia('(prefers-color-scheme: dark)')
+export const isDark = (theme: Settings['theme']) => theme === 'dark' || (theme === 'system' && night.matches)
 
 export function applyTheme() {
   const dark = isDark(settings.theme)

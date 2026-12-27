@@ -9,5 +9,7 @@ import './theme/base.css'
 import App from './App.svelte'
 import { startUpdates } from './lib/update.svelte'
 
+// iPhones only show a button as pressed if someone is listening for touches.
+addEventListener('touchstart', () => {}, { passive: true })
 startUpdates()
 export default mount(App, { target: document.getElementById('app')! })

@@ -16,7 +16,9 @@ try {
     localStorage.setItem('study.lessons.split', '1')
   }
 } catch { /* storage blocked: nothing to move */ }
-export const progress: { data: ProgressMap } = $state({ data: loadProgress(localStorage) })
+// Kept as one plain object, swapped for a new one on each answer: every total and colour reads all of it, so reading must be cheap.
+let data = $state.raw<ProgressMap>(loadProgress(localStorage))
+export const progress = { get data() { return data }, set data(v: ProgressMap) { data = v } }
 
 const get = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const put = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage full */ } }
@@ -31,7 +33,12 @@ function loadDays(): string[] {
 }
 export const days: { list: string[]; tenDone: Record<MapId, string>; backup: string } = $state({ list: loadDays(), tenDone: { geography: get(TODAY.geography) ?? '', us: get(TODAY.us) ?? '', elements: get(TODAY.elements) ?? '' }, backup: get(BACKUP_KEY) ?? '' })
 
-const store = () => { saveProgress(localStorage, $state.snapshot(progress.data)); put(DAYS_KEY, JSON.stringify(days.list)) }
+let unsaved = false
+const flush = () => { if (!unsaved) return; unsaved = false; saveProgress(localStorage, data); put(DAYS_KEY, JSON.stringify(days.list)) }
+/** Save once the screen has shown the answer. Closing or leaving the app saves on the spot. */
+const store = () => { if (!unsaved) { unsaved = true; setTimeout(flush, 30) } }
+addEventListener('pagehide', flush)
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush() })
 
 const where = platform(navigator.userAgent, navigator.maxTouchPoints)
 let asked = false
@@ -39,7 +46,7 @@ let asked = false
 function keep() { if (asked || /Firefox/.test(navigator.userAgent)) return; asked = true; navigator.storage?.persist?.().catch(() => {}) }
 
 export function answer(key: string, correct: boolean) {
-  progress.data[key] = recordAnswer(progress.data[key] ?? NEW_ITEM, correct, Date.now())
+  data = { ...data, [key]: recordAnswer(data[key] ?? NEW_ITEM, correct, Date.now()) }
   const today = dayKey(new Date())
   if (!days.list.includes(today)) days.list.push(today)
   store(); keep()
@@ -53,7 +60,7 @@ export const finishToday = (map: MapId) => { days.tenDone[map] = dayKey(new Date
 /** Resolves to true once saved, or false if they backed out. */
 export async function saveBackup(): Promise<boolean> {
   const now = new Date(), name = `quick-study-backup-${dayKey(now)}.json`
-  const file = new File([pack({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list), sprint: loadBests() }, now)], name, { type: 'application/json' })
+  const file = new File([pack({ progress: progress.data, days: $state.snapshot(days.list), sprint: loadBests() }, now)], name, { type: 'application/json' })
   // An iPhone app on the home screen can't download, but it can hand the file to Files or iCloud.
   if (where.startsWith('ios') && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }) } catch (e) { if ((e as Error).name === 'AbortError') return false; download(file) }
@@ -72,8 +79,8 @@ export const remindLater = () => put(LATER_KEY, dayKey(new Date()))
 export const backupDue = () => shouldRemind({ learned: Object.values(progress.data).filter((p) => p.right > 0).length, played: days.list, saved: days.backup, later: get(LATER_KEY) ?? '', today: dayKey(new Date()) })
 
 export async function restoreBackup(file: File) {
-  const s = combine({ progress: $state.snapshot(progress.data), days: $state.snapshot(days.list), sprint: loadBests() }, unpack(await file.text()))
+  const s = combine({ progress: progress.data, days: $state.snapshot(days.list), sprint: loadBests() }, unpack(await file.text()))
   progress.data = s.progress; days.list = s.days
   saveBests(s.sprint ?? {})
-  store()
+  store(); flush()
 }

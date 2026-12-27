@@ -1,5 +1,5 @@
 // WebGL2 globe. The mesh lives on the graphics chip; spinning only changes one small matrix.
-import { decode, buildMesh, placeAt, toSphere, type Mesh } from './mesh'
+import { placeAt, toSphere, type Mesh } from './mesh'
 
 export type Place = { id: string | null; name: string; capital?: string; group?: string; flag?: string; center?: [number, number]; dot?: boolean; wide?: number; water?: boolean }
 export type Lean = 'up' | 'pole' | 'down'
@@ -13,16 +13,17 @@ uniform mat3 uRot; uniform vec2 uRes; uniform vec2 uMid; uniform float uR; unifo
 vec4 clip(vec2 px){ return vec4((uMid+px)/uRes*2.-1.,0.,1.); }
 `
 const SRC = {
-  // Full-screen shapes worked out per pixel: ocean first, then the dial and page around the globe.
+  // The dial and page around the globe, worked out per pixel.
   quad: [`in vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }`, `
-uniform int uPass; uniform vec3 uPage,uSurface,uOcean,uTick,uAccent; uniform float uShadow,uProgress,uDpr;
+uniform vec3 uPage,uSurface,uTick,uAccent; uniform float uShadow,uProgress,uDpr;
 void main(){
   vec2 p=gl_FragCoord.xy-uMid; float d=length(p);
-  if(uPass==0){ o=vec4(uOcean,1.); return; }
   float a=clamp(d-uR+.5,0.,1.); if(a<=0.) discard;
   float ring=uR*1.135;
   vec2 sp=p+vec2(0.,uR*.05); float s=(length(sp)-ring)/(uR*.16);
   vec3 c=mix(uPage,vec3(0.),uShadow*exp(-max(s,0.)*2.6));
+  // Beyond the dial there is only page and shadow, so skip the fine work there.
+  if(d>ring+.5){ o=vec4(c,a); return; }
   c=mix(uSurface,c,clamp(d-ring+.5,0.,1.));
   float n=96., t=fract(atan(p.x,p.y)/6.2831853+1.), k=(floor(t*n)+.5)/n, ang=k*6.2831853;
   vec2 dir=vec2(sin(ang),cos(ang)); float along=dot(p,dir), across=abs(dot(p,vec2(dir.y,-dir.x)));
@@ -44,12 +45,12 @@ void main(){
   line: [`in vec2 q; in vec3 a,b; uniform float uW; out float vZ; out vec2 vC; flat out float vL;
 void main(){ vec3 A=uRot*a,B=uRot*b; vec2 s=A.xy*uR,e=B.xy*uR,d=e-s; float L=length(d); d=L>1e-4?d/L:vec2(1.,0.);
   float h=uW*.5+1.; vec2 n=vec2(-d.y,d.x); float t=q.x<0.?-h:L+h;
-  vC=vec2(t,q.y*h); vL=L; vZ=q.x<0.?A.z:B.z; gl_Position=clip(s+d*t+n*q.y*h); }`, `
+  vC=vec2(t,q.y*h); vL=L; vZ=q.x<0.?A.z:B.z; gl_Position=A.z<0.&&B.z<0.?vec4(2.,2.,2.,1.):clip(s+d*t+n*q.y*h); }`, `
 in float vZ; in vec2 vC; flat in float vL; uniform float uW; uniform vec3 uCol;
 void main(){ if(vZ<0.) discard; float d=length(vec2(vC.x-clamp(vC.x,0.,vL),vC.y))-uW*.5; float a=clamp(.5-d,0.,1.)*smoothstep(0.,.12,vZ); if(a<=0.) discard; o=vec4(uCol,a); }`],
   dot: [`in vec2 q; in vec3 a; in vec2 b; uniform float uDpr; uniform int uActive; out vec2 vC; out float vA; flat out int vId; flat out float vR;
 void main(){ vec3 p=uRot*a; float h=8.*uDpr; vId=int(b.x+.5); bool on=vId==uActive; vR=(on?5.5:2.9)*uDpr;
-  vA=smoothstep(0.,.1,p.z)*(on?1.-smoothstep(40.*uDpr,60.*uDpr,b.y*uR):1.-smoothstep(7.*uDpr,14.*uDpr,b.y*uR)); vC=q*h; gl_Position=clip(p.xy*uR+vC); }`, `
+  vA=smoothstep(0.,.1,p.z)*(on?1.-smoothstep(40.*uDpr,60.*uDpr,b.y*uR):1.-smoothstep(7.*uDpr,14.*uDpr,b.y*uR)); vC=q*h; gl_Position=vA<=0.?vec4(2.,2.,2.,1.):clip(p.xy*uR+vC); }`, `
 in vec2 vC; in float vA; flat in int vId; flat in float vR; uniform vec3 uCol; uniform float uDpr; uniform int uActive; uniform float uReveal;
 void main(){ float d=length(vC); float a=clamp(vR+1.2*uDpr-d+.5,0.,1.)*vA; if(a<=0.) discard;
   vec3 c=texelFetch(uState,ivec2(vId,vId==uActive&&uReveal>0.?1:0),0).rgb; o=vec4(mix(c,uCol,clamp(d-vR+.5,0.,1.)),a); }`],
@@ -120,8 +121,8 @@ export class Globe {
     this.state = new Uint8Array(places.length * 2 * 4).fill(255)
   }
 
-  load(data: Int16Array) {
-    this.build(buildMesh(decode(data)))
+  load(mesh: Mesh) {
+    this.build(mesh)
     this.setup()
     this.listen()
     this.wake()
@@ -164,21 +165,21 @@ export class Globe {
     const gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })
     if (!gl) throw new Error('no-webgl')
     this.gl = gl
-    for (const k of Object.keys(SRC) as (keyof typeof SRC)[]) {
+    // Hand every program over before asking how any of them went: asking makes the phone finish them one at a time.
+    const kinds = Object.keys(SRC) as (keyof typeof SRC)[], parts: [string, WebGLShader][] = []
+    for (const k of kinds) {
       const p = gl.createProgram()!
       const add = (type: number, src: string) => {
         const s = gl.createShader(type)!
-        gl.shaderSource(s, src); gl.compileShader(s)
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${k}: ${gl.getShaderInfoLog(s)}`)
-        gl.attachShader(p, s)
+        gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); parts.push([k, s])
       }
       add(gl.VERTEX_SHADER, V + SRC[k][0])
       add(gl.FRAGMENT_SHADER, V.replace(/vec4 clip.*\n/, '') + 'out vec4 o;' + SRC[k][1])
       gl.linkProgram(p)
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${k}: ${gl.getProgramInfoLog(p)}`)
       const cache = new Map<string, WebGLUniformLocation | null>()
       this.pr[k] = { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)! } }
     }
+    for (const k of kinds) if (!gl.getProgramParameter(this.pr[k].p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${k}: ${gl.getProgramInfoLog(this.pr[k].p)} ${parts.filter((x) => x[0] === k).map((x) => gl.getShaderInfoLog(x[1])).join(' ')}`)
     this.held = []
     this.geometry()
   }
@@ -385,24 +386,27 @@ export class Globe {
       return u
     }
     gl.bindTexture(gl.TEXTURE_2D, this.tex)
+    gl.clearColor(t.ocean[0] / 255, t.ocean[1] / 255, t.ocean[2] / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT)
     let u = use('quad')
-    for (const [n, c] of [['uPage', t.page], ['uSurface', t.surface], ['uOcean', t.ocean], ['uTick', t.tick], ['uAccent', t.accent]] as const) gl.uniform3f(u(n), c[0] / 255, c[1] / 255, c[2] / 255)
+    for (const [n, c] of [['uPage', t.page], ['uSurface', t.surface], ['uTick', t.tick], ['uAccent', t.accent]] as const) gl.uniform3f(u(n), c[0] / 255, c[1] / 255, c[2] / 255)
     gl.uniform1f(u('uShadow'), t.shadow); gl.uniform1f(u('uProgress'), this.progress)
-    gl.uniform1i(u('uPass'), 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
     const land = (range: [number, number], lift: number, shift: number, flat: [number, number, number, number]) => {
       const u = use('land')
       gl.uniform1f(u('uLift'), lift); gl.uniform2f(u('uShift'), 0, shift); gl.uniform4f(u('uFlat'), ...flat); gl.uniform3f(u('uTap'), ...this.tap)
       gl.drawElements(gl.TRIANGLES, range[1], gl.UNSIGNED_INT, range[0] * 4)
     }
+    // Land on the far side faces away: leave it out before it costs anything.
+    gl.enable(gl.CULL_FACE)
     land([0, this.mesh.index.length], 0, 0, [0, 0, 0, 0])
+    gl.disable(gl.CULL_FACE)
 
     u = use('line')
     gl.uniform3f(u('uCol'), t.border[0] / 255, t.border[1] / 255, t.border[2] / 255)
     gl.uniform1f(u('uW'), dpr * Math.min(1.8, 0.7 + this.zoom * 0.2))
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mesh.segs.length / 6)
 
-    u = use('quad'); gl.uniform1i(u('uPass'), 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    u = use('quad'); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
     for (const [p, l] of [[this.falling, this.fall], [this.lifted, this.lift]]) {
       if (p < 0 || !this.ranges[p][1]) continue

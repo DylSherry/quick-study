@@ -94,6 +94,9 @@
   const trickyLeft = $derived(over && tricky && map ? trickyCount(progress.data, topic, map.modes, map.places.filter((p) => p.id && (!group || p.group === group)).map((p) => p.id!), Date.now()) : 0)
   const canFind = () => stage.status !== 'no-webgl' && stage.status !== 'failed'
 
+  /** Fetch and decode a picture before it's needed. */
+  function ahead(p: string) { const i = new Image(); i.src = asset(p); i.decode?.().catch(() => { /* Flag tries again */ }) }
+
   function start() {
     if (!t) return
     clearTimeout(wait)
@@ -107,7 +110,7 @@
     if (!asks.length && (refresh || tricky)) { go(home); return }
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
-    for (const a of asks) { const p = pic(a.item); if (p) { new Image().src = asset(p); new Image().src = asset(quizFlag(a.item.id, p)) } }
+    for (const a of asks) { const p = pic(a.item); if (p) { ahead(p); if (quizFlag(a.item.id, p) !== p) ahead(quizFlag(a.item.id, p)) } }
     ready()
   }
 

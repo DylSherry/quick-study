@@ -13,7 +13,8 @@ function topics(): Plugin {
     load(x) {
       if (x !== id) return
       const all = readdirSync(dir).filter((t) => existsSync(`${dir}/${t}/manifest.json`)).map((t) => { const manifest = json(`${dir}/${t}/manifest.json`); return [t, { manifest, items: json(`${dir}/${t}/${manifest.itemsFile}`) }] })
-      return `export default ${JSON.stringify(Object.fromEntries(all))}`
+      // A string to parse starts faster than the same thing written as code.
+      return `export default JSON.parse(${JSON.stringify(JSON.stringify(Object.fromEntries(all)))})`
     },
   }
 }
@@ -30,6 +31,15 @@ function flagPack(): Plugin {
   }
 }
 
+/** Ask for the everyday lettering straight away, instead of after the styles have been read. */
+function fontsFirst(base: string): Plugin {
+  return {
+    name: 'fonts-first',
+    apply: 'build',
+    transformIndexHtml: { order: 'post', handler: (_, { bundle }) => Object.keys(bundle ?? {}).filter((f) => /inter-latin-(400|600|700)-normal.*\.woff2$/.test(f)).map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: base + f, crossorigin: '' }, injectTo: 'head' })) },
+  }
+}
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   // Shown at the bottom of Settings.
@@ -38,6 +48,7 @@ export default defineConfig({
     svelte(),
     topics(),
     flagPack(),
+    fontsFirst(process.env.BASE_PATH ?? '/'),
     VitePWA({
       registerType: 'autoUpdate',
       strategies: 'injectManifest',

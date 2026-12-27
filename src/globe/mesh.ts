@@ -53,7 +53,8 @@ export function buildMesh({ shapes, borders }: GlobeData): Mesh {
       const ab = long(a, b), bc = long(b, c), ca = long(c, a), n = +ab + +bc + +ca
       if (n === 0) {
         const i = v(a), j = v(b), k = v(c)
-        if (i !== j && j !== k && i !== k) index.push(i, j, k)
+        // Always anticlockwise seen from outside, so the graphics chip can tell the near side from the far side.
+        if (i !== j && j !== k && i !== k) { if ((b[0] - a[0]) * (c[1] - a[1]) < (b[1] - a[1]) * (c[0] - a[0])) index.push(i, k, j); else index.push(i, j, k) }
       } else if (n === 3) {
         const x = mid(a, b), y = mid(b, c), z = mid(c, a)
         tri(a, x, z); tri(x, b, y); tri(z, y, c); tri(x, y, z)

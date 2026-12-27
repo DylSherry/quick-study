@@ -5,6 +5,8 @@ h1, h2, p { margin: 0; }
 button, a.card { font-family: var(--font); color: inherit; -webkit-user-select: none; user-select: none; }
 button { border: 0; background: none; cursor: pointer; padding: 0; transition: transform .12s; }
 a { color: var(--accent); }
+/* Quick double taps answer twice instead of zooming the page. */
+button, a, .card { touch-action: manipulation; }
 button:active:not(:disabled), a.card:active { transform: scale(.97); }
 button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .screen { position: relative; max-width: 480px; margin: 0 auto; height: 100dvh; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
