@@ -49,7 +49,16 @@
 {:else if r.name === 'settings'}<Settings />
 {:else}<Credits />{/if}
 {#if guide.open}<Install />{/if}
+<!-- Where the phone can't be held upright, such as an iPhone or a browser tab. -->
+<div class="turn"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><rect x="20" y="8" width="24" height="48" rx="6" fill="none" stroke="currentColor" stroke-width="4" /><path d="M29 49h6" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg><p>Turn your phone upright</p></div>
 
 <style>
+  .turn { display: none; }
+  /* Sideways phones only. The width rules out an upright phone with its keyboard open; the height leaves tablets and laptops alone. */
+  @media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
+    .turn { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); color: var(--text); font-size: 20px; font-weight: 700; }
+    .turn svg { color: var(--accent); }
+    .turn p { margin: 0; }
+  }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 </style>

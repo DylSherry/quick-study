@@ -59,6 +59,7 @@ export default defineConfig({
         short_name: 'Quick Study',
         description: 'Countries, flags, capitals and the periodic table.',
         display: 'standalone',
+        orientation: 'portrait',
         background_color: '#0d1117',
         theme_color: '#0d1117',
         icons: [
