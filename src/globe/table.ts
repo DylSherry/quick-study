@@ -31,7 +31,11 @@ export class Table {
   private pops = new Map<number, number>()
   private active = -1
   private vel = [0, 0]
-  private fly: { t: number; a: number[]; b: number[] } | null = null
+  /** wait: how long it has held back for a new screen to finish loading. */
+  private fly: { t: number; wait: number; a: number[]; b: number[] } | null = null
+  /** Something other than a colouring-in changed, so everything needs drawing. */
+  private all = true
+  private names = new Map<string, number>()
   private raf = 0; private last = 0
 
   constructor(canvas: HTMLCanvasElement, places: Cell[]) {
@@ -42,7 +46,7 @@ export class Table {
   setTheme(t: Theme) { this.theme = t; this.wake() }
   setColors(f: (i: number) => RGB) { this.colours = this.places.map((_, i) => f(i)); this.told.clear(); this.pops.clear(); this.wake() }
   /** Colour one in and show what it is. */
-  paint(i: number, c: RGB, _fromCentre = false) { this.colours[i] = c; this.told.add(i); this.pops.set(i, 0); this.wake() }
+  paint(i: number, c: RGB, _fromCentre = false) { this.colours[i] = c; this.told.add(i); this.pops.set(i, 0); this.wake(false) }
   select(i: number) { this.active = i; this.wake() }
   flyTo(i: number, zoom = this.zoom) { const [x, y] = this.places[i].center!; this.go(x - 0.5, y - 0.5, zoom) }
   /** Frame these cells. */
@@ -52,6 +56,8 @@ export class Table {
     this.go((x0 + x1) / 2, (y0 + y1) / 2, Math.min(this.frame.w / ((x1 - x0 + 1) * c.w), this.frame.h / ((y1 - y0 + 0.6) * c.h), 2.4))
   }
   level(zoom = 1) { this.go(COLS / 2, ROWS / 2, zoom) }
+  /** Straight back to the whole table, for when nobody is looking. */
+  rest() { this.fly = null; this.vel = [0, 0]; this.zoom = 1; this.hold(); this.wake() }
   twirl() { this.level() }
   zoomTo(z: number) { this.go(this.cx, this.cy, z) }
   setFrame(f: Frame & { w?: number; h?: number }, _glide = false) { this.frame = { x: f.x, y: f.y, w: f.w ?? f.r * 2, h: f.h ?? f.r * 2 }; this.hold(); this.wake() }
@@ -78,16 +84,19 @@ export class Table {
     ;[this.cx, this.cy, this.zoom] = [x, y, z]; this.hold()
     const to = [this.cx, this.cy, this.zoom]
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.fly = null; this.wake(); return }
+    if (to.every((v, i) => Math.abs(v - now[i]) < 0.001)) { this.fly = null; this.wake(); return }
     ;[this.cx, this.cy, this.zoom] = now
-    this.fly = { t: 0, a: now, b: to }
+    this.fly = { t: 0, wait: 0, a: now, b: to }
     this.wake()
   }
-  private wake() { if (!this.raf) { this.last = 0; this.raf = requestAnimationFrame(this.tick) } }
+  private wake(all = true) { this.all ||= all; if (!this.raf) { this.last = 0; this.raf = requestAnimationFrame(this.tick) } }
   private tick = (now: number) => {
-    const dt = this.last ? Math.min(40, now - this.last) : 16
+    const real = this.last ? now - this.last : 0, dt = Math.min(34, real || 16)
     this.last = now; this.raf = 0
     let more = false
-    if (this.fly) {
+    // A screen that is still loading drops frames, so hold the glide until they come steadily.
+    if (this.fly && !this.fly.t && this.fly.wait < 400 && (!real || real > 45)) { this.fly.wait += real || 1; more = true }
+    else if (this.fly) {
       const f = this.fly; f.t = Math.min(1, f.t + dt / 460)
       const e = 1 - (1 - f.t) ** 3
       this.zoom = f.a[2] * (f.b[2] / f.a[2]) ** e
@@ -100,8 +109,10 @@ export class Table {
       this.cx -= (this.vel[0] * dt) / c.w; this.cy -= (this.vel[1] * dt) / c.h
       this.vel = this.vel.map((v) => v * 0.994 ** dt); this.hold(); more = true
     }
+    const whole = this.all || more || this.touches.size > 0, popping = [...this.pops.keys()]
+    this.all = false
     for (const [i, t] of this.pops) { const n = t + dt / 340; if (n >= 1) this.pops.delete(i); else { this.pops.set(i, n); more = true } }
-    this.draw()
+    if (whole) this.draw(); else for (const i of popping) this.draw(i)
     if (more || this.touches.size) this.raf = requestAnimationFrame(this.tick)
   }
 
@@ -109,15 +120,22 @@ export class Table {
     const { w, h } = this.cell(), [x, y] = this.places[i].center!
     return { x: this.frame.x + (x - 1 - this.cx) * w, y: this.frame.y + (y - 1 - this.cy) * h, w, h }
   }
-  private draw() {
+  /** Everything, or only the patch around one cell. */
+  private draw(only = -1) {
     const { g, dpr: k, frame: f } = this
     if (!this.theme || !this.colours.length) return
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    const c = this.cell(), gap = Math.max(1, Math.round(c.w * 0.07 * k)), rad = c.w * 0.2 * k, top = f.y - f.h / 2
+    const c = this.cell(), p = only < 0 ? null : this.box(only)
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    // Room for a cell to swell as it colours in, and for the ring around a chosen one.
+    const patch = p && [p.x - c.w * 0.3, p.y - c.h * 0.3, c.w * 1.6, c.h * 1.6]
+    g.save()
+    if (patch) { const [x, y, w, h] = patch.map((v) => Math.round(v * k)); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.clearRect(x, y, w, h) } else g.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    const gap = Math.max(1, Math.round(c.w * 0.07 * k)), rad = c.w * 0.2 * k, top = f.y - f.h / 2
     const order = this.places.map((_, i) => i).sort((a, b) => Number(this.pops.has(a) || a === this.active) - Number(this.pops.has(b) || b === this.active))
     for (const i of order) {
       const b = this.box(i)
       if (b.x + b.w < 0 || b.x > this.w || b.y + b.h < top - 20 || b.y > top + f.h + 20) continue
+      if (patch && (b.x + b.w * 1.3 < patch[0] || b.x - b.w * 0.3 > patch[0] + patch[2] || b.y + b.h * 1.3 < patch[1] || b.y - b.h * 0.3 > patch[1] + patch[3])) continue
       // Whole device pixels keep every edge sharp.
       let x = Math.round(b.x * k), y = Math.round(b.y * k), w = Math.round((b.x + b.w) * k) - x - gap, h = Math.round((b.y + b.h) * k) - y - gap
       const t = this.pops.get(i), grow = t === undefined ? 0 : Math.sin(Math.PI * t) * 0.3
@@ -132,9 +150,10 @@ export class Table {
         g.font = `700 ${s}px Inter, system-ui, sans-serif`
         g.fillText(e.symbol, x + w / 2, y + h / 2 + s * (name ? 0.3 : big ? 0.45 : 0.36))
         if (name) {
-          let n = w * 0.16; g.font = `600 ${n}px Inter, system-ui, sans-serif`
-          const wide = g.measureText(e.name).width
-          if (wide > w * 0.9) { n *= (w * 0.9) / wide; g.font = `600 ${n}px Inter, system-ui, sans-serif` }
+          // How wide each name is at size 1, measured once.
+          let one = this.names.get(e.name)
+          if (!one) { g.font = '600 100px Inter, system-ui, sans-serif'; one = g.measureText(e.name).width / 100; this.names.set(e.name, one) }
+          g.font = `600 ${Math.min(w * 0.16, (w * 0.9) / one)}px Inter, system-ui, sans-serif`
           g.fillText(e.name, x + w / 2, y + h * 0.82)
         }
       }
@@ -143,12 +162,14 @@ export class Table {
     // Zoomed in, the table fades out before it reaches the text above and below it.
     if (this.zoom > 1.01) {
       const H = this.canvas.height, a = top * k, z = (top + f.h) * k, soft = 14 * k
+      if (!patch) { g.clearRect(0, 0, this.canvas.width, Math.max(0, a - soft)); g.clearRect(0, z + soft, this.canvas.width, Math.max(0, H - z - soft)) }
       g.globalCompositeOperation = 'destination-out'
       const fade = (from: number, to: number) => { const l = g.createLinearGradient(0, from, 0, to); l.addColorStop(0, '#000'); l.addColorStop(1, '#0000'); return l }
-      g.fillStyle = fade(a - soft, a); g.fillRect(0, 0, this.canvas.width, a)
-      g.fillStyle = fade(z + soft, z); g.fillRect(0, z, this.canvas.width, H - z)
+      g.fillStyle = fade(a - soft, a); g.fillRect(0, a - soft, this.canvas.width, soft)
+      g.fillStyle = fade(z + soft, z); g.fillRect(0, z, this.canvas.width, soft)
       g.globalCompositeOperation = 'source-over'
     }
+    g.restore()
   }
 
   /** The cell under a finger, or the nearest if it only just missed. */

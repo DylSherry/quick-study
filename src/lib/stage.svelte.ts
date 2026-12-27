@@ -119,7 +119,7 @@ export function globeSlot(el: HTMLElement) {
   return () => {
     o.disconnect()
     // A new screen usually claims the globe in the same moment; hide it only if none did.
-    queueMicrotask(() => { if (slot === el) { slot = null; stage.shown = false } })
+    queueMicrotask(() => { if (slot === el) { slot = null; stage.shown = false; table?.rest() } })
   }
 }
 
@@ -183,6 +183,9 @@ export function openTable(canvas: HTMLCanvasElement) {
   // The labels are drawn, so draw them again once the font is in.
   document.fonts?.load('700 20px Inter').then(() => table?.select(-1)).catch(() => {})
 }
+
+/** The table at rest, with no glide: for a screen that has plenty moving already. */
+export const restTable = () => table?.rest()
 
 export async function openGlobe(canvas: HTMLCanvasElement) {
   const want = (): AtlasId => (atlas().flat ? 'geography' : on)

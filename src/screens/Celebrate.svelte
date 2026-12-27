@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { stage, globe, dress, atlas, viewGroup } from '../lib/stage.svelte'
+  import { stage, globe, dress, atlas, viewGroup, restTable } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
   import { isYours, placeState } from '../core/knowledge'
   import { hue } from '../globe/palette'
@@ -23,7 +23,7 @@
     untrack(() => {
       g.select(-1); g.onTap = () => {}
       dress(group ? 'world' : 'plain', ids)
-      if (topic === 'elements') viewGroup(null); else if (group) viewGroup(group); else if (topic === 'us') viewGroup(null); else g.twirl()
+      if (topic === 'elements') restTable(); else if (group) viewGroup(group); else if (topic === 'us') viewGroup(null); else g.twirl()
       const step = Math.min(110, 2200 / ids.length)
       ids.forEach((id, k) => timers.push(setTimeout(() => g.paint(indexOf.get(id)!, HUES[places[indexOf.get(id)!].group!], true), 650 + k * step)))
     })
