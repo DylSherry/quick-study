@@ -33,6 +33,13 @@ export function isDue(p: ItemProgress | undefined, now: number): boolean {
   return s === 'fading' || s === 'lost' || (s === 'learning' && isNewDay(p!, now))
 }
 
+/** Something you keep getting wrong: missed at least twice, and not yet right on two separate days. */
+export const isTricky = (p: ItemProgress | undefined) => !!p && p.seen - p.right >= 2 && p.days < 2
+/** Worth asking now. One you've just got right waits until tomorrow, when it can prove it stuck. */
+export const trickyNow = (p: ItemProgress | undefined, now: number) => isTricky(p) && (p!.days === 0 || isNewDay(p!, now))
+export const trickyCount = (progress: ProgressMap, topic: string, modes: string[], ids: string[], now: number) =>
+  ids.reduce((n, id) => n + modes.filter((m) => trickyNow(progress[`${topic}/${m}/${id}`], now)).length, 0)
+
 /** 0..1+: how close a learned item is to being lost. */
 export const urgency = (p: ItemProgress, now: number) => (p.days === 0 ? 0.5 : age(p, now) / lostAfter(p))
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ATLASES, askable, type AtlasId } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
-  import { tally } from '../core/knowledge'
+  import { tally, trickyCount } from '../core/knowledge'
   import { hue } from '../globe/palette'
   import { todayPlan } from '../lib/plan'
   import { go, roundLink, tabLink } from '../lib/router.svelte'
@@ -23,6 +23,8 @@
     { id: 'sprint', name: 'Sprint', d: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 13V9M9.500 2.500h5M18.500 6.500l1.300-1.300' },
     { id: 'mix', name: 'Mix', d: 'M4 7h3.500c5 0 4 10 9 10H20M4 17h3.500c2 0 3-1.500 3.700-3.300M13 10.300C13.700 8.500 14.700 7 16.500 7H20M17.500 4.500 20 7l-2.500 2.500M17.500 14.500 20 17l-2.500 2.500' },
   ].filter((m) => m.id === 'mix' || (m.id === 'sprint' ? map === 'geography' : M.includes(m.id)))
+  const tricky = $derived(trickyCount(progress.data, topic, M, all, Date.now())), here = $derived(group ? trickyCount(progress.data, topic, M, ids, Date.now()) : tricky)
+  const TARGET = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 12h.01'
   const count = (ms: string[], xs: string[]) => tally(progress.data, topic, ms, xs, Date.now()).have
   const started = $derived(count(M, all) > 0)
   const inGroup = (g: string) => places.filter((p) => p.group === g).map((p) => p.id!)
@@ -35,11 +37,15 @@
   <div class="top"><h1>Play</h1><button class="round" aria-label="Close" onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
   <a class="big primary next" href={roundLink(topic, 'today')}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.500v13l10.500-6.500z" /></svg><span><b>{started ? 'Continue' : 'Start'}</b><small>{todayPlan(map)}</small></span></a>
   <h2 class="muted">{map === 'us' ? 'Or pick a region' : 'Or choose'}</h2>
+  {#snippet hard(n: number, g: string | null, wide: boolean)}
+    <a class={['card', { wide, none: !n }]} href={n ? roundLink(topic, 'tricky', g) : undefined} aria-disabled={!n}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={TARGET} /></svg><span class="muted">{n ? `${n} to beat` : 'None here'}</span><b>Tricky ones</b></a>
+  {/snippet}
   {#if map === 'us'}
   <div class="modes">
     {#each Object.keys(HUES) as g (g)}
       <a class="card" href={roundLink(topic, 'find', g)}><i class="dot" style="background:{hue(g)}"></i><span class="muted">{count(M, inGroup(g))} / {inGroup(g).length}</span><b>{g}</b></a>
     {/each}
+    {#if tricky}{@render hard(tricky, null, true)}{/if}
   </div>
   {:else}
   <div class="chips">
@@ -48,7 +54,8 @@
   </div>
   <div class="modes">
     {#each modes as m (m.id)}
-      <a class={['card', { wide: m.id === 'mix' && modes.length % 2 }]} href={m.id === 'sprint' ? `#/sprint${group ? `?group=${group}` : ''}` : roundLink(topic, m.id, group)}>
+      {#if m.id === 'mix' && tricky}{@render hard(here, group, false)}{/if}
+      <a class={['card', { wide: m.id === 'mix' && (modes.length + (tricky ? 1 : 0)) % 2 }]} href={m.id === 'sprint' ? `#/sprint${group ? `?group=${group}` : ''}` : roundLink(topic, m.id, group)}>
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={m.d} /></svg>
         <span class="muted">{m.id === 'sprint' ? '60 s' : m.id === 'mix' ? 'All of them' : have(m.id)}</span><b>{m.name}</b>
       </a>
@@ -75,6 +82,7 @@
   @media (max-height: 660px) { .modes a { gap: 4px 6px !important; padding: 11px 16px !important; } }
   .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .modes a { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 9px 6px; padding: 13px 16px; }
+  .modes .none { opacity: .5; }
   .modes .wide { grid-column: 1 / -1; grid-template-columns: auto auto 1fr; }
   .modes .wide b { grid-column: 2; grid-row: 1; }
   .modes .wide span { grid-column: 3; }

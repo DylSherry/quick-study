@@ -1,4 +1,4 @@
-import { isDue, isYours, itemState, placeState, urgency } from './knowledge'
+import { isDue, isYours, itemState, placeState, trickyNow, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
 import type { Item } from './questions'
 import shapeless from './shapeless.json'
@@ -75,6 +75,13 @@ export function refreshRound(o: Opts): Ask[] {
     return { item, modeId, u: u(modeId) }
   })
   return out.sort((a, b) => b.u - a.u).slice(0, o.n).map(({ item, modeId }) => ({ item, modeId }))
+}
+
+/** Only what you keep getting wrong, most missed first. */
+export function trickyRound(o: Opts): Ask[] {
+  const at = (id: string, m: string) => o.progress[`${o.topic}/${m}/${id}`], mix = mixer(o.rng)
+  const all = o.items.flatMap((item) => o.modes.filter((m) => canAsk(item.id, m) && trickyNow(at(item.id, m), o.now)).map((modeId) => ({ item, modeId, missed: at(item.id, modeId).seen - at(item.id, modeId).right })))
+  return mix(mix(all).sort((a, b) => b.missed - a.missed).slice(0, o.n)).map(({ item, modeId }) => ({ item, modeId }))
 }
 
 /**

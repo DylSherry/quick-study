@@ -13,8 +13,8 @@
   import { VIEWS, hue } from '../globe/palette'
   import Tile from '../lib/Tile.svelte'
   import { quizFlag } from '../core/quizFlags'
-  import { itemState, placeState, placeLevel, tally, LEVEL_NAMES, type Level } from '../core/knowledge'
-  import { buildRound, todayRound, refreshRound, requeue, weave, type Ask } from '../core/round'
+  import { itemState, placeState, placeLevel, tally, isTricky, trickyCount, LEVEL_NAMES, type Level } from '../core/knowledge'
+  import { buildRound, todayRound, refreshRound, trickyRound, requeue, weave, type Ask } from '../core/round'
   import { makeChoiceQuestion, type ChoiceQuestion } from '../core/questions'
   import SegBar, { type Mark } from '../lib/SegBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
@@ -49,6 +49,8 @@
   let back = $state(0)
   let rose = $state<(Won & { level: Level })[]>([])
   let wins = $state<string[]>([])
+  /** No longer tricky after this round. */
+  let beaten = $state<Won[]>([])
   let added = $state<Record<string, number>>({ flags: 0, capitals: 0, find: 0, symbols: 0, outlines: 0 })
   const SKILL: Record<string, string> = { flags: 'Flag', capitals: 'Capital', find: 'Place', symbols: 'Symbol', outlines: 'Shape' }
   let bestBefore = 0
@@ -66,6 +68,7 @@
   const cfg = $derived(t?.manifest.modes.find((m) => m.id === ask?.modeId))
   const today = $derived(mode === 'today')
   const refresh = $derived(mode === 'refresh')
+  const tricky = $derived(mode === 'tricky')
   const total = $derived(asks.filter((a) => !a.retry && !a.meet).length)
   const slotOf = (i: number) => asks.slice(0, i + 1).filter((a) => !a.retry && !a.meet).length - 1
   /** The short break before the retries. */
@@ -84,6 +87,7 @@
   const modeIds = (x: LoadedTopic) => quizModes(x.manifest).map((m) => m.id)
   const fadingLeft = $derived(over && refresh && map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).fading.length : 0)
   const called = (i: Ask['item']) => (i.symbol ? `${i.name} (${i.symbol})` : String(i.name))
+  const trickyLeft = $derived(over && tricky && map ? trickyCount(progress.data, topic, map.modes, map.places.filter((p) => p.id && (!group || p.group === group)).map((p) => p.id!), Date.now()) : 0)
   const canFind = () => stage.status !== 'no-webgl' && stage.status !== 'failed'
 
   function start() {
@@ -92,11 +96,11 @@
     const all = modeIds(t).filter((m) => (m !== 'find' || canFind()) && (m !== 'outlines' || shapes)), one = all.includes(mode)
     const items = group ? t.items.filter((i) => i.group === group) : t.items
     const o = { items, topic, modes: one ? [mode] : all, progress: progress.data, now: Date.now(), n: LEN, rng: Math.random }
-    asks = refresh ? refreshRound(o) : today ? todayRound({ ...o, region: map ? nextRegion(map.topic as AtlasId) : '' }) : buildRound(o)
+    asks = refresh ? refreshRound(o) : tricky ? trickyRound(o) : today ? todayRound({ ...o, region: map ? nextRegion(map.topic as AtlasId) : '' }) : buildRound(o)
     // Nobody can recall what they've never seen, so new ones get a card first.
     if (settings.intro && map) asks = weave(asks, unseen, Math.random)
-    at = 0; results = []; misses = []; won = []; rose = []; added = { flags: 0, capitals: 0, find: 0, symbols: 0, outlines: 0 }; wins = []; bestBefore = run.best; back = 0; over = false; pause = false
-    if (!asks.length && refresh) { go(home); return }
+    at = 0; results = []; misses = []; won = []; rose = []; beaten = []; added = { flags: 0, capitals: 0, find: 0, symbols: 0, outlines: 0 }; wins = []; bestBefore = run.best; back = 0; over = false; pause = false
+    if (!asks.length && (refresh || tricky)) { go(home); return }
     if (!asks.length) { problem = 'This round has no questions.'; return }
     // Fetch the round's pictures now so none pop in late.
     for (const a of asks) { const p = pic(a.item); if (p) { new Image().src = asset(p); new Image().src = asset(quizFlag(a.item.id, p)) } }
@@ -140,7 +144,9 @@
     const seen = ms.some((m) => progress.data[`${topic}/${m}/${item.id}`]?.right)
     const firstOfSkill = !!map && map.skills.length > 1 && !!SKILL[modeId] && !progress.data[`${topic}/${modeId}/${item.id}`]?.right
     const was = placeLevel(progress.data, topic, ms, item.id, now)
+    const hard = isTricky(progress.data[`${topic}/${modeId}/${item.id}`])
     answer(`${topic}/${modeId}/${item.id}`, ok)
+    if (hard && !isTricky(progress.data[`${topic}/${modeId}/${item.id}`])) beaten.push({ id: `${modeId}/${item.id}`, name: called(item), image: pic(item) })
     // Repeats of a missed question neither build a run nor break one.
     if (!ask.retry) keepRun(ok)
     if (ok) ding(run.now); else thud()
@@ -247,7 +253,7 @@
   })
 
   onMount(() => {
-    Promise.all([getTopic(topic), topic === 'geography' && ['outlines', 'mix', 'today', 'refresh'].includes(mode) ? import('../globe/shapes.json').then((x) => x.default as Record<string, string>, () => null) : null]).then(([x, s]) => { shapes = s; t = x; start() }).catch(() => (problem = "This round doesn't exist."))
+    Promise.all([getTopic(topic), topic === 'geography' && ['outlines', 'mix', 'today', 'refresh', 'tricky'].includes(mode) ? import('../globe/shapes.json').then((x) => x.default as Record<string, string>, () => null) : null]).then(([x, s]) => { shapes = s; t = x; start() }).catch(() => (problem = "This round doesn't exist."))
     return () => { clearInterval(clock); clearTimeout(wait) }
   })
 </script>
@@ -255,7 +261,7 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{today ? "Today's 10" : refresh ? 'Refresh' : mode === 'mix' ? 'Mix' : label}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
+    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{today ? "Today's 10" : refresh ? 'Refresh' : tricky ? 'Tricky ones' : mode === 'mix' ? 'Mix' : label}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
     {#if run.now >= 3 && !over && !meeting && !retrying}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over && !pause}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
     {#if retrying}{#if !pause}<span class="muted of"><b>{retries - (asks.length - 1 - at)}</b> / {retries}</span>{/if}
@@ -281,7 +287,7 @@
       {#key wins[0]}<div class="party"><Celebrate win={wins[0]} onNext={() => (wins = wins.slice(1))} /></div>{/key}
     {:else if over}
       {@render head()}
-      <Results score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {added} {unit} again={today ? 'Another 10' : refresh && fadingLeft ? 'Refresh more' : 'Play again'} onAgain={() => (refresh && !fadingLeft ? go(roundLink(topic, 'today')) : start())} onDone={() => go(home)} />
+      <Results {beaten} score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {added} {unit} again={today ? 'Another 10' : refresh && fadingLeft ? 'Refresh more' : tricky ? (trickyLeft ? `${trickyLeft} to go` : "Today's 10") : 'Play again'} onAgain={() => ((refresh && !fadingLeft) || (tricky && !trickyLeft) ? go(roundLink(topic, 'today')) : start())} onDone={() => go(home)} />
     {:else if pause}
       {@render head()}
       <div class="card ask break"><span class="count">{retries}</span><h1>to retry</h1><p class="muted">One more try {retries === 1 ? 'at it' : 'at each'}</p></div>
