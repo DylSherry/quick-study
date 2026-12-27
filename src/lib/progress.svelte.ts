@@ -1,12 +1,21 @@
 import { combine, pack, unpack } from '../core/backup'
 import { loadBests, saveBests } from './sprintBests'
 import type { MapId } from './router.svelte'
+import { splitLessons } from '../core/lessons'
 import { dayKey } from '../core/days'
 import { shouldRemind } from '../core/reminder'
 import { platform } from '../core/install'
 import { loadProgress, saveProgress, type ProgressMap } from '../core/progressStore'
 import { recordAnswer, NEW_ITEM } from '../core/mastery'
 
+// One time only: take what 1.16's lessons added back out of the discovered elements. The old record is kept beside it.
+try {
+  if (!localStorage.getItem('study.lessons.split')) {
+    const old = loadProgress(localStorage), next = splitLessons(old, Date.UTC(2026, 11, 27, 11, 15))
+    if (next) { localStorage.setItem('study.progress.before-split', JSON.stringify({ version: 2, data: old })); saveProgress(localStorage, next) }
+    localStorage.setItem('study.lessons.split', '1')
+  }
+} catch { /* storage blocked: nothing to move */ }
 export const progress: { data: ProgressMap } = $state({ data: loadProgress(localStorage) })
 
 const get = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }

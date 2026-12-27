@@ -42,8 +42,11 @@ The last three|Lv Ts Og|The table ends here, at 118.
 export const idOf = (symbol: string) => `el-${symbol.toLowerCase()}`
 export const LESSONS: Lesson[] = TABLE.trim().split('\n').map((l) => { const [title, s, clue] = l.split('|'); return { title, ids: s.split(' ').map(idOf), clue } })
 
-const placed = (p: ProgressMap, id: string) => (p[`elements/find/${id}`]?.right ?? 0) > 0
-/** Finished once you have found every element in it, whether here or in a round. */
+/** Lessons keep their own record. They never add to the elements you've discovered, and playing never finishes a lesson. */
+export const lessonKey = (id: string) => `lessons/place/${id}`
+export const placed = (p: ProgressMap, id: string) => (p[lessonKey(id)]?.right ?? 0) > 0
+export const learned = (p: ProgressMap) => new Set(LESSONS.flatMap((l) => l.ids).filter((id) => placed(p, id))).size
+/** Finished once you have placed every element in it. */
 export const isDone = (p: ProgressMap, l: Lesson) => l.ids.every((id) => placed(p, id))
 export const nextLesson = (p: ProgressMap) => LESSONS.findIndex((l) => !isDone(p, l))
 
@@ -54,7 +57,7 @@ const shuffle = <T>(a: T[], rng: () => number) => a.map((v) => [rng(), v] as con
 /** Earlier elements worth bringing back: the ones closest to being forgotten first. */
 export function comeback(n: number, progress: ProgressMap, now: number, rng: () => number, count = 3): string[] {
   const own = LESSONS[n].ids, before = [...new Set(LESSONS.slice(0, n).flatMap((l) => l.ids))].filter((id) => !own.includes(id) && placed(progress, id))
-  const need = (id: string) => { const p = progress[`elements/find/${id}`]; return isDue(p, now) ? 1 + urgency(p, now) : 0 }
+  const need = (id: string) => { const p = progress[lessonKey(id)]; return isDue(p, now) ? 1 + urgency(p, now) : 0 }
   return shuffle(before, rng).sort((a, b) => need(b) - need(a)).slice(0, count)
 }
 
@@ -83,14 +86,31 @@ type Spot = { id: string; center: [number, number] }
 /** Always worth seeing, even before you've learned anything. */
 const ANCHORS = ['H', 'He', 'C', 'Na', 'Fe', 'Ag', 'Au', 'U'].map(idOf)
 /**
- * What stays labelled while you look for something: everything you know, less a few. The hidden ones include
+ * What stays labelled while you look for something: everything you've played or learned, less a few. The hidden ones include
  * the target's nearest known neighbours, so an empty square never gives the answer away.
  */
 export function landmarks(spots: Spot[], progress: ProgressMap, target: string, now: number, rng: () => number): Set<string> {
-  const known = spots.filter((s) => s.id !== target && (ANCHORS.includes(s.id) || ['symbols', 'type', 'find'].some((m) => isYours(itemState(progress[`elements/${m}/${s.id}`], now)))))
+  const known = spots.filter((s) => s.id !== target && (ANCHORS.includes(s.id) || placed(progress, s.id) || ['symbols', 'type', 'find'].some((m) => isYours(itemState(progress[`elements/${m}/${s.id}`], now)))))
   const [x, y] = spots.find((s) => s.id === target)!.center
   const near = [...known].sort((a, b) => Math.hypot(a.center[0] - x, a.center[1] - y) - Math.hypot(b.center[0] - x, b.center[1] - y))
   const out = new Set(known.length > 4 ? near.slice(0, 1) .map((s) => s.id) : [])
   for (const s of shuffle(known.filter((k) => !out.has(k.id)), rng).slice(0, Math.floor(known.length * 0.2))) out.add(s.id)
   return new Set(known.map((s) => s.id).filter((id) => !out.has(id)))
+}
+
+/**
+ * Version 1.16 counted lessons as playing. A finished lesson shows up as its whole group first found within minutes of each
+ * other, after that version came out: those move to the lesson record. Ones asked again since stay as played too.
+ * Null if there is nothing to move.
+ */
+export function splitLessons(p: ProgressMap, since: number): ProgressMap | null {
+  const out = { ...p }
+  let moved = false
+  for (const l of LESSONS) {
+    const r = l.ids.map((id) => p[`elements/find/${id}`]), t = r.map((x) => x?.lastRight ?? 0)
+    if (!r.every((x) => x && x.right > 0) || Math.min(...t) < since || Math.max(...t) - Math.min(...t) > 6 * 60_000) continue
+    moved = true
+    l.ids.forEach((id, i) => { out[lessonKey(id)] = r[i]; if (r[i].seen === 1) delete out[`elements/find/${id}`] })
+  }
+  return moved ? out : null
 }

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, test, expect } from 'vitest'
-import { LESSONS, buildLesson, again, comeback, nextLesson, isDone, landmarks } from '../../src/core/lessons'
+import { LESSONS, lessonKey, splitLessons, learned, buildLesson, again, comeback, nextLesson, isDone, landmarks } from '../../src/core/lessons'
+import { tally } from '../../src/core/knowledge'
 import { NEW_ITEM, recordAnswer } from '../../src/core/mastery'
 import { seededRng } from '../../src/core/questions'
 const els = JSON.parse(readFileSync('public/topics/elements/elements.json', 'utf8')), by = new Map<string, any>(els.map((e: any) => [e.id, e]))
-const t0 = new Date(2026, 5, 1, 12).getTime(), hit = recordAnswer(NEW_ITEM, true, t0), found = (ids: string[]) => Object.fromEntries(ids.map((id) => [`elements/find/${id}`, hit]))
+const t0 = new Date(2026, 5, 1, 12).getTime(), hit = recordAnswer(NEW_ITEM, true, t0), found = (ids: string[]) => Object.fromEntries(ids.map((id) => [lessonKey(id), hit]))
 
 describe('the path', () => {
   test('teaches all 118, three to five at a time, first twenty first', () => {
@@ -48,7 +49,7 @@ describe('one lesson', () => {
   test('older ones only come back once found, fading first', () => {
     expect(comeback(3, {}, t0, seededRng(1))).toEqual([])
     const p = found(LESSONS.slice(0, 3).flatMap((l) => l.ids)), now = t0 + 5 * 864e5
-    for (const id of Object.keys(p)) if (id !== 'elements/find/el-o') p[id] = { ...hit, last: now, lastRight: now }
+    for (const id of Object.keys(p)) if (id !== lessonKey('el-o')) p[id] = { ...hit, last: now, lastRight: now }
     for (let s = 0; s < 10; s++) { const c = comeback(3, p, now, seededRng(s)); expect(c).toHaveLength(3); expect(c[0]).toBe('el-o') }
   })
 })
@@ -58,4 +59,22 @@ describe('landmarks', () => {
     for (let s = 0; s < 40; s++) { const m = landmarks(els, p, 'el-co', t0, seededRng(s)); expect(m.has('el-co')).toBe(false); expect(m.has('el-ds')).toBe(false); expect(m.size).toBeGreaterThan(40); expect(m.size).toBeLessThan(52); expect(m.has('el-fe') && m.has('el-ni')).toBe(false) }
   })
   test('a beginner still gets a few', () => { const m = landmarks(els, {}, 'el-fe', t0, seededRng(1)); expect(m.has('el-fe')).toBe(false); expect(m.size).toBeGreaterThanOrEqual(4) })
+})
+describe('lessons and playing are kept apart', () => {
+  const ids = els.map((e: any) => e.id), play = (list: string[], t = t0) => Object.fromEntries(list.map((id) => [`elements/find/${id}`, recordAnswer(NEW_ITEM, true, t)]))
+  test('a lesson adds nothing to your elements, and playing finishes no lesson', () => {
+    const p = found(LESSONS[0].ids)
+    expect(tally(p, 'elements', ['symbols', 'type', 'find'], ids, t0).have).toBe(0); expect(learned(p)).toBe(4)
+    expect(isDone(play(ids), LESSONS[0])).toBe(false); expect(learned(play(ids))).toBe(0)
+  })
+  test('both kinds help you find your way', () => { expect(landmarks(els, found(['el-w']), 'el-co', t0, () => 0.99).has('el-w') || landmarks(els, found(['el-w']), 'el-co', t0, () => 0.01).has('el-w')).toBe(true) })
+  test('what the first version counted from lessons moves over once; played ones stay', () => {
+    const since = t0 - 1000, before = { ...play(LESSONS[1].ids), ...play(['el-fe', 'el-au']), ...play(LESSONS[4].ids, since - 864e5), 'elements/symbols/el-b': hit, 'geography/find/fr': hit }
+    before['elements/find/el-c'] = recordAnswer(before['elements/find/el-c'], true, t0 + 5000)
+    const after = splitLessons(before, since)!
+    expect(isDone(after, LESSONS[1])).toBe(true); expect(isDone(after, LESSONS[4])).toBe(false)
+    expect(Object.keys(after).filter((k) => k.startsWith('elements/find/')).sort()).toEqual(['el-c', 'el-fe', 'el-au', ...LESSONS[4].ids].map((x) => `elements/find/${x}`).sort())
+    expect(after['elements/symbols/el-b']).toEqual(hit); expect(after['geography/find/fr']).toEqual(hit)
+    expect(splitLessons(play(['el-b', 'el-c']), since)).toBeNull()
+  })
 })

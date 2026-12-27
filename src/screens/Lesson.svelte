@@ -1,14 +1,12 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { LESSONS, buildLesson, again, comeback, nextLesson, type Step } from '../core/lessons'
-  import { stage, globe, elements, dress, viewGroup, lessonBoard, lessonView, gained } from '../lib/stage.svelte'
+  import { LESSONS, buildLesson, again, comeback, nextLesson, lessonKey, learned, type Step } from '../core/lessons'
+  import { stage, globe, elements, viewGroup, lessonBoard, lessonView, lessonWorld } from '../lib/stage.svelte'
   import { FAMILY_HUES, hue } from '../globe/palette'
   import { progress, answer } from '../lib/progress.svelte'
-  import { newWins, levels } from '../lib/wins.svelte'
   import { go, lessonLink } from '../lib/router.svelte'
   import { ding, thud, fanfare } from '../lib/sfx'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
-  import Celebrate from './Celebrate.svelte'
 
   let { n }: { n: number } = $props()
   // svelte-ignore state_referenced_locally
@@ -27,8 +25,6 @@
   let clue = $state(false)
   let hint = $state('')
   let over = $state(false)
-  let wins = $state<string[]>([])
-  let missed = new Set<string>()
   let toldAt = 0, wait: ReturnType<typeof setTimeout> | undefined
   const s = $derived(steps[i])
   const total = $derived(steps.length)
@@ -60,11 +56,11 @@
     if (told || !globe) return
     const q = steps[i], ok = id === q.id, k = at.get(q.id)!
     told = { ok, given: el(id).name }; toldAt = Date.now()
-    if (ok) ding(1); else { thud(); missed.add(q.id) }
+    if (ok) ding(1); else thud()
     navigator.vibrate?.(ok ? 12 : [25, 40, 25])
     if (ok && q.stage !== 'mix') filled.push(q.id)
-    // Only the mix counts towards your progress, and a slip on something you've just met never counts against you.
-    if (q.stage === 'mix' && (ok || q.old)) { const had = progress.data[`elements/find/${q.id}`]?.right; answer(`elements/find/${q.id}`, ok); if (ok && !had) gained.push(q.id) }
+    // Lessons keep their own record, apart from playing. A slip on something you've just met is never held against you.
+    if (q.stage === 'mix' && (ok || q.old)) answer(lessonKey(q.id), ok)
     if (!ok) steps = again(steps, i)
     globe.paint(k, FAMILY_HUES[el(q.id).group], !ok)
     globe.select(k)
@@ -75,7 +71,7 @@
     // The tap that answers also lands here, so give it a moment before a tap means "go on".
     if (told && Date.now() - toldAt < 250) return
     clearTimeout(wait)
-    if (i + 1 >= steps.length) { told = null; over = true; wins = newWins('elements'); return }
+    if (i + 1 >= steps.length) { told = null; over = true; return }
     const a = steps[i], b = steps[i + 1]
     if (a.stage !== b.stage || String(a.hide) !== String(b.hide)) filled = []
     clue = false; told = null; i++
@@ -83,25 +79,21 @@
 
   // Done: show your table, with the new ones colouring in.
   $effect(() => {
-    if (!over || wins.length || stage.status !== 'ready' || !globe) return
+    if (!over || stage.status !== 'ready' || !globe) return
     const g = globe, timers: ReturnType<typeof setTimeout>[] = []
     untrack(() => {
-      gained.length = 0
-      g.select(-1); dress('world', ids); viewGroup(null)
+      lessonWorld(ids); viewGroup(null)
       ids.forEach((id, k) => timers.push(setTimeout(() => g.paint(at.get(id)!, FAMILY_HUES[el(id).group], true), 650 + k * 200)))
       fanfare()
     })
     return () => timers.forEach(clearTimeout)
   })
-  const up = $derived(nextLesson(progress.data)), known = $derived(over ? Object.values(levels('elements')).reduce((a, b) => a + b, 0) : 0)
+  const up = $derived(nextLesson(progress.data)), known = $derived(learned(progress.data))
   onMount(() => () => clearTimeout(wait))
 </script>
 
 <svelte:window onclick={(e) => { if (told && !over && !(e.target as Element).closest('.round, canvas')) next() }} />
 
-{#if over && wins.length}
-  {#key wins[0]}<Celebrate win={wins[0]} onNext={() => (wins = wins.slice(1))} />{/key}
-{:else}
 <section class="screen over">
   <div class="card tight">
     <div class="bar-top">
@@ -112,7 +104,7 @@
   </div>
   <GlobeSlot />
   {#if over}
-    <div class="words"><h1>{ids.length} placed</h1><p class="muted">{known} of 118 elements yours</p></div>
+    <div class="words"><h1>{known} of 118</h1><p class="muted">learned in lessons</p></div>
     <div class="acts"><button class="big" onclick={() => go('#/elements')}>Done</button>{#if up >= 0}<button class="big primary" onclick={() => go(lessonLink(up))}>Next lesson</button>{/if}</div>
   {:else if s.stage === 'look'}
     <div class="card look">
@@ -134,7 +126,6 @@
     </div>
   {/if}
 </section>
-{/if}
 
 <style>
   .tight { padding: 10px 16px 14px 10px; border-radius: 30px; display: flex; flex-direction: column; gap: 12px; flex: none; }

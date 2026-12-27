@@ -4,7 +4,7 @@ import { Globe, type Frame, type Lean, type Place, type RGB } from '../globe/eng
 import { Table, type Cell } from '../globe/table'
 import topics from 'virtual:topics'
 import { canAsk } from '../core/round'
-import { landmarks } from '../core/lessons'
+import { landmarks, placed } from '../core/lessons'
 import { HUES, STATE_HUES, FAMILY_HUES, LOOKS, VIEWS, NORTH_AMERICA, mix } from '../globe/palette'
 import data from '../globe/places.json'
 import states from '../globe/us.json'
@@ -95,6 +95,13 @@ export function lessonBoard(group: string[], holes: string[], ask: string | null
   const marks = new Map(elements.flatMap((e, i) => (holes.includes(e.id!) ? [] : [[i, e.symbol] as [number, string]])))
   if (ask) marks.set(at(ask), '?')
   globe.mark(marks, holes.map(at))
+}
+/** What lessons have taught you so far, and nothing from playing. The new ones start grey, ready to colour in. */
+export function lessonWorld(fresh: string[]) {
+  if (!(globe instanceof Table)) return
+  const l = look()
+  globe.setTheme(l.t); globe.labels = true; globe.select(-1)
+  globe.setColors((i) => { const e = elements[i]; return placed(progress.data, e.id!) && !fresh.includes(e.id!) ? FAMILY_HUES[e.group] : l.t.tick })
 }
 export const lessonView = (group: string[], whole = false) => { if (globe instanceof Table) { if (whole) globe.level(1); else globe.show(group.map((id) => ATLASES.elements.indexOf.get(id)!), 3.4) } }
 

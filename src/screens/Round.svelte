@@ -11,6 +11,7 @@
   import { asset } from '../lib/asset'
   import { go, roundLink, tabLink } from '../lib/router.svelte'
   import { VIEWS, hue } from '../globe/palette'
+  import { placed } from '../core/lessons'
   import Tile from '../lib/Tile.svelte'
   import { quizFlag } from '../core/quizFlags'
   import { itemState, placeState, placeLevel, tally, isTricky, trickyCount, LEVEL_NAMES, type Level } from '../core/knowledge'
@@ -110,7 +111,8 @@
     ready()
   }
 
-  const seenIn = (id: string, m: string) => !!progress.data[`${topic}/${m}/${id}`]?.seen
+  /** A lesson already introduced it, so it needs no card. */
+  const seenIn = (id: string, m: string) => !!progress.data[`${topic}/${m}/${id}`]?.seen || (elem && m === 'find' && placed(progress.data, id))
   /** New in this mode. Typing only needs a card if the country itself is new. */
   const unseen = (a: Ask) => (a.modeId === 'type' ? !modeIds(t!).some((m) => seenIn(a.item.id, m)) : !seenIn(a.item.id, a.modeId))
 
