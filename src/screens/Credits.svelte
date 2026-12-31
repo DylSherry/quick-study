@@ -19,6 +19,6 @@
 
 <style>
   .round { color: var(--text); }
-  p { font-size: 15px; line-height: 1.45; }
+  p { font-size: 0.9375rem; line-height: 1.45; }
   p + p { margin-top: 10px; }
 </style>

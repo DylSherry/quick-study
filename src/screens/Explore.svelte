@@ -12,12 +12,16 @@
   import Tile from '../lib/Tile.svelte'
   import Nav from '../lib/Nav.svelte'
   import PlacePage from './PlacePage.svelte'
+  import Search from './Search.svelte'
 
   let { map, place, open }: { map: AtlasId; place: string | null; open: boolean } = $props()
   // svelte-ignore state_referenced_locally
   const { places, indexOf, topic, modes, hues, one, flat, skills } = ATLASES[map]
   // svelte-ignore state_referenced_locally
   let sel = $state(place ? (indexOf.get(place) ?? -1) : -1)
+  let looking = $state(false)
+  /** Found by name: the map goes there. */
+  function found(id: string) { looking = false; const i = indexOf.get(id)!; if (stage.status === 'ready' && globe) { show(i); globe.flyTo(i, closeUp(places[i])) } else sel = i; swap(placeLink(map, id)) }
   const p = $derived(sel >= 0 ? places[sel] : null), el = $derived(flat && sel >= 0 ? elements[sel] : null)
   const fading = $derived(!!p?.id && placeState(progress.data, topic, modes, p.id, Date.now()) === 'fading')
   const level = $derived(p?.id ? placeLevel(progress.data, topic, modes, p.id, Date.now()) : 0)
@@ -61,6 +65,7 @@
     {#key p.id}<PlacePage {map} id={p.id} onClose={() => swap(placeLink(map, p.id))} />{/key}
   {:else}
     <div class="chips">
+      <button class="chip find" aria-label="Search" onclick={() => (looking = true)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l4.500 4.500M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0" /></svg></button>
       {#each Object.keys(hues) as g (g)}<button class="chip" onclick={() => viewGroup(g)}><i style="background:{hue(g)}"></i>{g}</button>{/each}
     </div>
     <GlobeSlot />
@@ -81,6 +86,7 @@
       </div></div>
     {/if}
     <Nav at="explore" {map} />
+    {#if looking}<Search {map} onPick={found} onClose={() => (looking = false)} />{/if}
   {/if}
 </section>
 
@@ -88,20 +94,21 @@
   .open { padding-bottom: 0; gap: 8px; }
   .open :global(> :first-child) { min-height: 120px; }
   .chips { pointer-events: auto; }
+  .find { width: 48px; padding: 0; justify-content: center; }
   .card { flex: none; padding: 14px 14px 14px 16px; }
   .who { display: flex; align-items: center; gap: 14px; min-height: 48px; }
   .who :global(.f) { width: 64px; }
   .who div { flex: 1; min-width: 0; }
   .who .ic { width: 20px; height: 20px; flex: none; margin-left: -6px; }
-  .skills { display: grid; grid-template-columns: repeat(var(--n), auto); justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--track); font-size: 15px; font-weight: 600; }
+  .skills { display: grid; grid-template-columns: repeat(var(--n), auto); justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--track); font-size: 0.9375rem; font-weight: 600; }
   .skills span { display: flex; align-items: center; gap: 7px; }
-  .skills.four { font-size: 14px; }
+  .skills.four { font-size: min(0.875rem, 15px); }
   .skills.four span { gap: 4px; }
   .skills .none { color: var(--muted); font-weight: 500; }
   .skills .pale { opacity: .5; }
   .skills i { width: 16px; height: 16px; margin: 0 2px; border-radius: 50%; border: 2px solid var(--track); }
-  h1 { font-size: 19px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  p { font-size: 16px; margin-top: 2px; }
-  .tag { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--muted); max-width: 92px; line-height: 1.25; }
+  h1 { font-size: 1.1875rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  p { font-size: 1rem; margin-top: 2px; }
+  .tag { display: flex; align-items: center; gap: 7px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); max-width: 92px; line-height: 1.25; }
   .tag i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 </style>

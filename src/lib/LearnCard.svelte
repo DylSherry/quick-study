@@ -21,9 +21,9 @@
 
 <style>
   .card { display: flex; align-items: center; gap: 14px; padding: 13px 14px; flex: none; }
-  .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 15px; }
-  .t b { font-size: 18px; }
-  .pill { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 60px; height: 60px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); color: var(--text); font-size: 11.500px; font-weight: 700; text-decoration: none; }
+  .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 0.9375rem; }
+  .t b { font-size: 1.125rem; }
+  .pill { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 60px; height: 60px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); color: var(--text); font-size: 0.8125rem; font-weight: 700; text-decoration: none; }
   .pill .ic { width: 20px; height: 20px; color: var(--violet); }
   .prog { position: absolute; inset: 0; fill: none; stroke-width: 4; }
 </style>

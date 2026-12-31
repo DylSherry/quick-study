@@ -14,7 +14,7 @@
 
 <style>
   .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 12px 12px 13px; flex: none; }
-  div > div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  div > div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
   .today { color: var(--text); }
   circle { fill: none; stroke: var(--track); stroke-width: 2; }
   .today circle { stroke: var(--muted); }

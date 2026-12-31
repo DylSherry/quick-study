@@ -21,9 +21,9 @@
 <style>
   .bk { flex: none; display: flex; align-items: center; gap: 6px; min-height: 78px; padding: 12px 6px 12px 18px; }
   span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  b { font-size: 17px; letter-spacing: -.01em; }
-  small { font-size: 14px; }
-  .save { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 16px; }
+  b { font-size: 1.0625rem; letter-spacing: -.01em; }
+  small { font-size: 0.875rem; }
+  .save { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 1rem; }
   .x { width: 40px; height: 44px; display: grid; place-items: center; }
   .x .ic { width: 20px; height: 20px; }
   .ok { color: var(--good); width: 28px; height: 28px; margin-right: 8px; }

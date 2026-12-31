@@ -5,6 +5,7 @@
   import { isYours, placeState } from '../core/knowledge'
   import { hue } from '../globe/palette'
   import { fanfare } from '../lib/sfx'
+  import { buzz } from '../lib/buzz'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
 
   let { win, preview = false, onNext }: { win: string; preview?: boolean; onNext: () => void } = $props()
@@ -29,7 +30,7 @@
     })
     return () => timers.forEach(clearTimeout)
   })
-  onMount(() => { fanfare(); navigator.vibrate?.([20, 60, 20, 60, 60]) })
+  onMount(() => { fanfare(); buzz([20, 60, 20, 60, 60]) })
 </script>
 
 <section class="screen over">
@@ -43,8 +44,8 @@
 
 <style>
   .words { text-align: center; padding: 6px 0 18px; animation: rise .5s .5s backwards cubic-bezier(.2, .9, .25, 1); }
-  h1 { font-size: 36px; line-height: 1.1; letter-spacing: -.03em; }
-  p { font-size: 18px; margin-top: 8px; }
+  h1 { font-size: 2.25rem; line-height: 1.1; letter-spacing: -.03em; }
+  p { font-size: 1.125rem; margin-top: 8px; }
   @keyframes rise { from { transform: translateY(18px); opacity: 0; } }
   .paper { position: fixed; inset: 0; overflow: hidden; z-index: 3; }
   i { position: absolute; top: -20px; border-radius: 1.5px; animation: fall linear both; }

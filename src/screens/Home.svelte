@@ -6,6 +6,8 @@
   import { todayPlan } from '../lib/plan'
   import Refresh from '../lib/Refresh.svelte'
   import { tally } from '../core/knowledge'
+  import { levels } from '../lib/wins.svelte'
+  import Medal from '../lib/Medal.svelte'
   import { go, roundLink, placeLink } from '../lib/router.svelte'
   import TopBar from '../lib/TopBar.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
@@ -22,6 +24,8 @@
   const { places, indexOf, ids, modes, topic, unit, title } = ATLASES[map], now = Date.now()
   const all = $derived(tally(progress.data, topic, modes, ids, now))
   const done = $derived(days.tenDone[map] === dayKey(new Date()))
+  /** Nothing left to find, so the count moves on to gold. */
+  const full = $derived(all.have === ids.length), gold = $derived(full ? levels(map)[3] : 0)
   const plan = $derived(todayPlan(map))
 
   let remind = $state(backupDue())
@@ -46,8 +50,8 @@
 <section class="screen over">
   <TopBar at={map === 'us' ? 'states' : map === 'elements' ? 'elements' : 'world'} />
   <div class="count">
-    <div><h1>{title}</h1>{#if all.fading.length}<Refresh n={all.fading.length} {topic} />{:else}<p class="muted">{all.have === ids.length ? 'Every one of them' : `${unit} so far`}</p>{/if}</div>
-    <p class="n"><b>{all.have}</b><span class="muted">/ {ids.length}</span></p>
+    <div><h1>{title}</h1>{#if all.fading.length}<Refresh n={all.fading.length} {topic} />{:else}<p class="muted">{full ? (gold === ids.length ? 'All gold' : 'All found. Next, gold') : `${unit} so far`}</p>{/if}</div>
+    <p class="n">{#if full}<span class="md"><Medal level={3} size={30} /></span>{/if}<b>{full ? gold : all.have}</b><span class="muted">/ {ids.length}</span></p>
   </div>
   {#if map === 'elements'}<GlobeSlot /><LearnCard {map} />{:else}<GlobeSlot>{#snippet corner()}<LearnCard {map} pill />{/snippet}</GlobeSlot>{/if}
   {#if paused.it?.topic === topic}<CarryOn />{:else}
@@ -63,14 +67,15 @@
 
 <style>
   .count { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 4px; flex: none; }
-  h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
-  .count p { font-size: 15px; }
+  h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; }
+  .count p { font-size: 0.9375rem; }
   .n { display: flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
   .n b { font-size: 46px; line-height: 1; letter-spacing: -.03em; }
-  .n span { font-size: 17px; font-weight: 600; }
+  .md { align-self: center; }
+  .n span { font-size: 1.0625rem; font-weight: 600; }
   .go { display: flex; align-items: center; gap: 14px; padding: 13px 14px; flex: none; }
-  .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 15px; }
-  .t b { font-size: 18px; }
+  .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 0.9375rem; }
+  .t b { font-size: 1.125rem; }
   .t span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (max-height: 690px) { .wk { display: none; } }
 </style>

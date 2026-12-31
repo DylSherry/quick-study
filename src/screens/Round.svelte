@@ -21,12 +21,15 @@
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Flag from '../lib/Flag.svelte'
   import TypeBox from '../lib/TypeBox.svelte'
+  import { tips, skipped } from '../lib/tips.svelte'
+  import Sign from '../lib/Sign.svelte'
   import { mixed, mixupsOf } from '../lib/mixups'
   import { exact, judge, type Named } from '../core/typing'
   import { lookalikes, tooAlike } from '../core/lookalikes'
   import Celebrate from './Celebrate.svelte'
   import { newWins, run, keepRun } from '../lib/wins.svelte'
   import { ding, thud } from '../lib/sfx'
+  import { buzz } from '../lib/buzz'
   import { pack, unpack } from '../core/paused'
   import { pauseAt, forget, halfRound } from '../lib/paused.svelte'
   import { offerGuide } from '../lib/install.svelte'
@@ -207,7 +210,7 @@
     // Leaving now, even before the next question shows, comes back to the one after this.
     if (at + 1 < asks.length) save(at + 1); else forget()
     toldAt = Date.now()
-    navigator.vibrate?.(ok ? 10 + Math.min(run.now, 12) * 2 : [25, 40, 25])
+    buzz(ok ? 10 + Math.min(run.now, 12) * 2 : [25, 40, 25])
     if (finding && globe) {
       const i = map!.indexOf.get(item.id)!
       globe.paint(i, HUES[places[i].group!], !ok)
@@ -234,7 +237,7 @@
   }
 
   /** Tap anywhere to move on, but not with the same tap that answered. */
-  const skip = () => { if ((told || pause) && Date.now() - toldAt > 250) next() }
+  const skip = () => { if ((told || pause) && Date.now() - toldAt > 250) { if (told && !told.ok) skipped(); next() } }
 
   function choose(i: number) {
     if (told || !q) return
@@ -294,7 +297,7 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{title}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? where ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
+    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{title}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else if told && !told.ok && tips.tap}<span class="again">Tap to go on</span>{:else}<span class="muted">{group ?? where ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
     {#if run.now >= 3 && !over && !meeting && !retrying}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over && !pause}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
     {#if retrying}{#if !pause}<span class="muted of"><b>{retries - (asks.length - 1 - at)}</b> / {retries}</span>{/if}
@@ -357,7 +360,7 @@
       {:else if q}
       <div class="opts">
         {#each q.options as o, i (o)}
-          <button class={{ right: told && i === q?.answerIndex, wrong: told && i === picked && i !== q?.answerIndex, dim: told && i !== q?.answerIndex && i !== picked, small: o.length > 15 }} onclick={() => choose(i)}>{o}</button>
+          <button class={{ right: told && i === q?.answerIndex, wrong: told && i === picked && i !== q?.answerIndex, dim: told && i !== q?.answerIndex && i !== picked, small: o.length > 15 }} onclick={() => choose(i)}>{o}{#if told && (i === q?.answerIndex || i === picked)}<Sign ok={i === q?.answerIndex} />{/if}</button>
         {/each}
       </div>
       {/if}
@@ -366,34 +369,34 @@
 </section>
 
 <style>
-  .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 15px; }
-  .what b { font-size: 18px; }
-  .run { flex: none; display: flex; align-items: center; gap: 5px; background: var(--good-soft); color: var(--good-text); border-radius: 99px; padding: 5px 11px; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; animation: bump .3s cubic-bezier(.2, 1.7, .4, 1); }
-  .run small { margin: 0; font-size: 12px; font-weight: 600; }
+  .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 0.9375rem; }
+  .what b { font-size: 1.125rem; }
+  .run { flex: none; display: flex; align-items: center; gap: 5px; background: var(--good-soft); color: var(--good-text); border-radius: 99px; padding: 5px 11px; font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; animation: bump .3s cubic-bezier(.2, 1.7, .4, 1); }
+  .run small { margin: 0; font-size: 0.8125rem; font-weight: 600; }
   @keyframes bump { from { transform: scale(1.25); } }
   .bare { padding: 0 !important; }
   .redo { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; background: var(--amber); color: #2b1a00; border-radius: 99px; padding: 2px 12px 2px 9px; }
   .redo .ic { width: 17px; height: 17px; stroke-width: 2.6; }
   .break { animation: brk .3s cubic-bezier(.2, .9, .25, 1); }
   .break .count { font-size: 112px; line-height: .95; font-weight: 700; letter-spacing: -.05em; color: var(--amber); }
-  .break p { font-size: 17px; }
+  .break p { font-size: 1.0625rem; }
   @keyframes brk { from { transform: scale(.94); opacity: 0; } }
   .again { color: var(--accent); font-weight: 600; }
-  .of { font-size: 17px; font-variant-numeric: tabular-nums; }
-  .of b { font-size: 22px; color: var(--text); }
+  .of { font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+  .of b { font-size: 1.375rem; color: var(--text); }
   .time { font-weight: 700; font-variant-numeric: tabular-nums; background: var(--soft); border-radius: 99px; padding: 6px 11px; }
   .time.low { background: var(--bad-soft); color: var(--bad-text); }
   .tight { padding: 10px 16px 14px 10px; border-radius: 30px; display: flex; flex-direction: column; gap: 12px; flex: none; }
   .tight :global(.segbar) { padding-left: 6px; }
   .tight .round { box-shadow: none; background: var(--soft); }
   .ask { container-type: size; flex: 1; min-height: 0; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; margin-top: 4px; }
-  .ask h1 { font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
+  .ask h1 { font-size: 1.4375rem; font-weight: 700; letter-spacing: -.02em; }
   .ask :global(.hero) { width: min(284px, 86cqw, 84cqh); border-radius: 16px; box-shadow: 0 0 0 1px rgb(20 30 50 / .08), 0 10px 28px rgb(20 30 50 / .18); animation: in .25s; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; animation: in .2s; }
   figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
   .pair :global(.half) { width: min(100%, 80cqh); border-radius: 12px; }
   .yes :global(.half) { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--good); }
-  figcaption { font-size: 17px; font-weight: 600; line-height: 1.2; color: var(--muted); overflow-wrap: anywhere; }
+  figcaption { font-size: 1.0625rem; font-weight: 600; line-height: 1.2; color: var(--muted); overflow-wrap: anywhere; }
   .yes figcaption { color: var(--text); font-weight: 700; }
   .short { gap: 8px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 10px; }
   .short .ask { padding: 10px 16px; margin-top: 0; border-radius: 24px; }
@@ -402,25 +405,25 @@
   .ask :global(.mid) { width: 96px; border-radius: 10px; }
   .shape { width: min(270px, 80cqw, 74cqh); aspect-ratio: 1; animation: in .25s; }
   .shape path { fill: var(--text); transition: fill .25s; }
-  .fact { min-height: 1.3em; margin-top: -14px; font-size: 17px; }
+  .fact { min-height: 1.3em; margin-top: -14px; font-size: 1.0625rem; }
   .short .fact { display: none; }
   .photo { max-width: 100%; min-height: 0; flex: 0 1 auto; border-radius: 16px; object-fit: contain; }
-  small { margin-top: -16px; font-size: 12px; }
-  .name { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; margin: -6px 0 -10px; }
+  small { margin-top: -16px; font-size: 0.8125rem; }
+  .name { font-size: 2.125rem; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; margin: -6px 0 -10px; }
   @keyframes in { from { transform: scale(.94); } }
-  .verdict { height: 28px; flex: none; display: grid; place-items: center; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .verdict { height: 28px; flex: none; display: grid; place-items: center; font-size: 0.9375rem; font-weight: 600; color: var(--muted); }
   .verdict span { display: flex; align-items: center; gap: 6px; animation: in .2s; }
   .over .verdict span { background: var(--surface); border-radius: 99px; padding: 5px 13px; box-shadow: var(--shadow); }
   .verdict .ic { width: 17px; height: 17px; stroke-width: 3; color: var(--good); }
   .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: none; }
-  .opts button { min-height: 76px; border-radius: var(--r-btn); background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 18px; line-height: 1.2; padding: 8px 12px; overflow-wrap: break-word; border: 2px solid transparent; }
-  .opts .small { font-size: 16px; }
+  .opts button { position: relative; min-height: 76px; border-radius: var(--r-btn); background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 1.125rem; line-height: 1.2; padding: 8px 12px; overflow-wrap: break-word; border: 2px solid transparent; }
+  .opts .small { font-size: 1rem; }
   .opts .right { background: var(--good-soft); border-color: var(--good); color: var(--good-text); box-shadow: none; }
   .opts .wrong { background: var(--bad-soft); border-color: var(--bad); color: var(--bad-text); box-shadow: none; }
   .opts .dim { color: var(--muted); }
   .target { flex: none; display: flex; align-items: baseline; gap: 9px; justify-content: center; border-radius: 24px; }
-  .target h1 { font-size: 24px; letter-spacing: -.02em; line-height: 1.15; }
-  .target span { font-size: 18px; }
-  .note { margin: auto 0; display: flex; flex-direction: column; gap: 18px; text-align: center; font-size: 18px; }
-  @media (max-height: 640px) { .opts button { min-height: 58px; } .ask { gap: 14px; padding: 10px; } .name { font-size: 27px; } }
+  .target h1 { font-size: 1.5rem; letter-spacing: -.02em; line-height: 1.15; }
+  .target span { font-size: 1.125rem; }
+  .note { margin: auto 0; display: flex; flex-direction: column; gap: 18px; text-align: center; font-size: 1.125rem; }
+  @media (max-height: 640px) { .opts button { min-height: 58px; } .ask { gap: 14px; padding: 10px; } .name { font-size: 1.6875rem; } }
 </style>

@@ -15,6 +15,6 @@
   header { display: flex; justify-content: space-between; align-items: center; min-height: 52px; flex: none; }
   .round { color: var(--text); margin-left: auto; }
   .switch { display: flex; background: var(--surface); border-radius: 26px; padding: 4px; box-shadow: var(--shadow); }
-  .switch a { height: 44px; border-radius: 22px; padding: 0 clamp(11px, 3.7vw, 18px); display: grid; place-items: center; text-decoration: none; font-weight: 600; font-size: 16px; color: var(--muted); }
+  .switch a { height: 44px; border-radius: 22px; padding: 0 clamp(11px, 3.7vw, 18px); display: grid; place-items: center; text-decoration: none; font-weight: 600; font-size: min(1rem, 17px); color: var(--muted); }
   .switch a[aria-current] { background: var(--strong); color: var(--on-strong); }
 </style>

@@ -40,10 +40,10 @@
   .meet :global(.f) { width: 128px; border-radius: 13px; }
   .meet :global(.f.small) { width: 92px; }
   .t { min-width: 0; flex: 1; }
-  h1 { font-size: 23px; line-height: 1.12; letter-spacing: -.02em; overflow-wrap: break-word; }
-  p { font-size: 16px; line-height: 1.3; margin-top: 6px; }
-  .strong { font-size: 19px; font-weight: 700; }
-  .strong span { font-weight: 400; font-size: 16px; }
+  h1 { font-size: 1.4375rem; line-height: 1.12; letter-spacing: -.02em; overflow-wrap: break-word; }
+  p { font-size: 1rem; line-height: 1.3; margin-top: 6px; }
+  .strong { font-size: 1.1875rem; font-weight: 700; }
+  .strong span { font-weight: 400; font-size: 1rem; }
   i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }
   .big { flex: none; }
 </style>

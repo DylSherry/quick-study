@@ -19,7 +19,7 @@
 </section>
 
 <style>
-  .ring { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; font-size: 17px; }
+  .ring { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; font-size: 1.0625rem; }
   .acts { display: flex; gap: 10px; }
   .acts a { flex: 1; display: grid; place-items: center; text-decoration: none; color: var(--text); }
   .acts .primary { flex: 2; color: var(--on-accent); }

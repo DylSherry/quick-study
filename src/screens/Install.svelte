@@ -50,24 +50,24 @@
 
 <style>
   .wrap { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto; }
-  .in { max-width: 480px; min-height: 100%; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; }
+  .in { max-width: var(--wide); min-height: 100%; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; }
   .hero { text-align: center; margin: auto 0 4px; }
   .hero img { border-radius: 24px; box-shadow: var(--shadow-lg); display: block; margin: 0 auto 16px; }
-  h1 { font-size: 30px; letter-spacing: -.03em; }
-  .hero p { font-size: 17px; margin-top: 4px; }
-  h2 { font-size: 18px; }
+  h1 { font-size: 1.875rem; letter-spacing: -.03em; }
+  .hero p { font-size: 1.0625rem; margin-top: 4px; }
+  h2 { font-size: 1.125rem; }
   .card { padding: 18px; }
   ol { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
   li { display: flex; align-items: center; gap: 12px; min-height: 44px; }
-  .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 15px; display: grid; place-items: center; }
-  .tx { flex: 1; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+  .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 0.9375rem; display: grid; place-items: center; }
+  .tx { flex: 1; font-size: 1.0625rem; line-height: 1.35; overflow-wrap: anywhere; }
   .pic { flex: none; width: 44px; height: 44px; border-radius: 13px; background: var(--soft); display: grid; place-items: center; }
   .dots { stroke-width: 3.6; }
-  .note { font-size: 15px; line-height: 1.4; text-align: center; padding: 0 6px; }
-  .lead { text-align: center; font-size: 18px; line-height: 1.4; }
-  .done { text-align: center; font-size: 18px; }
+  .note { font-size: 0.9375rem; line-height: 1.4; text-align: center; padding: 0 6px; }
+  .lead { text-align: center; font-size: 1.125rem; line-height: 1.4; }
+  .done { text-align: center; font-size: 1.125rem; }
   .done .ic { width: 44px; height: 44px; margin: 0 auto 6px; color: var(--good); }
-  .done p { font-size: 16px; margin-top: 4px; line-height: 1.4; }
+  .done p { font-size: 1rem; margin-top: 4px; line-height: 1.4; }
   .acts { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
-  .plain { background: none; box-shadow: none; color: var(--muted); height: 52px; font-size: 17px; }
+  .plain { background: none; box-shadow: none; color: var(--muted); height: 52px; font-size: 1.0625rem; }
 </style>

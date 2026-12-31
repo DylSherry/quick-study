@@ -1,3 +1,4 @@
+import { cleared } from '../core/reset'
 import { combine, pack, unpack } from '../core/backup'
 import { loadBests, saveBests } from './sprintBests'
 import type { MapId } from './router.svelte'
@@ -77,6 +78,13 @@ function download(file: File) {
 const LATER_KEY = 'study.backup.later.v1'
 export const remindLater = () => put(LATER_KEY, dayKey(new Date()))
 export const backupDue = () => shouldRemind({ learned: Object.values(progress.data).filter((p) => p.right > 0).length, played: days.list, saved: days.backup, later: get(LATER_KEY) ?? '', today: dayKey(new Date()) })
+
+/** Everything learned goes, and the app opens again as new. */
+export function startOver() {
+  unsaved = false
+  try { for (const k of cleared(Object.keys(localStorage))) localStorage.removeItem(k) } catch { /* nothing stored */ }
+  history.replaceState(null, '', '#/'); location.reload()
+}
 
 export async function restoreBackup(file: File) {
   const s = combine({ progress: progress.data, days: $state.snapshot(days.list), sprint: loadBests() }, unpack(await file.text()))

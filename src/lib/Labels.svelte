@@ -53,7 +53,7 @@
 
 <style>
   .labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-  span { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .18s; width: max-content; max-width: 122px; text-align: center; text-wrap: balance; line-height: 1.1; font-size: 14px; font-weight: 700; color: var(--text); --o: var(--bg); text-shadow: 0 0 2px var(--o), 1px 0 1px var(--o), -1px 0 1px var(--o), 0 1px 1px var(--o), 0 -1px 1px var(--o), 1px 1px 1px var(--o), -1px -1px 1px var(--o), 0 0 5px var(--o); }
-  .near { font-size: 12px; font-weight: 600; color: var(--muted); }
-  .ask { font-size: 22px; font-weight: 800; color: var(--accent); }
+  span { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .18s; width: max-content; max-width: 122px; text-align: center; text-wrap: balance; line-height: 1.1; font-size: 0.875rem; font-weight: 700; color: var(--text); --o: var(--bg); text-shadow: 0 0 2px var(--o), 1px 0 1px var(--o), -1px 0 1px var(--o), 0 1px 1px var(--o), 0 -1px 1px var(--o), 1px 1px 1px var(--o), -1px -1px 1px var(--o), 0 0 5px var(--o); }
+  .near { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+  .ask { font-size: 1.375rem; font-weight: 800; color: var(--accent); }
 </style>

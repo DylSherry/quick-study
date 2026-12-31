@@ -1,5 +1,6 @@
 /* All visual styling values live here. Globe colours are in src/globe/palette.ts. */
 :root {
+  --wide: 480px;
   --bg: #f4f5f9; --surface: #ffffff; --soft: #eceff5; --track: #dde1e9;
   --text: #14181f; --muted: #5d6673; --strong: #14181f; --on-strong: #ffffff;
   --accent: #2563eb; --accent-track: #dbe6fd; --on-accent: #ffffff;

@@ -75,26 +75,26 @@
   .page { flex: none; height: 64%; margin: 0 -16px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border-radius: 30px 30px 0 0; box-shadow: var(--shadow-lg); padding: 0 16px calc(24px + env(safe-area-inset-bottom)); pointer-events: auto; position: relative; z-index: 1; animation: up .32s cubic-bezier(.2, .9, .25, 1); }
   @keyframes up { from { transform: translateY(40px); opacity: 0; } }
   header { position: sticky; top: 0; z-index: 1; background: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 12px 4px; }
-  h1 { font-size: 27px; line-height: 1.12; letter-spacing: -.025em; overflow-wrap: anywhere; min-width: 0; }
-  h2 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 20px 0 9px; padding-left: 4px; }
-  p { padding-left: 4px; font-size: 16px; }
+  h1 { font-size: 1.6875rem; line-height: 1.12; letter-spacing: -.025em; overflow-wrap: anywhere; min-width: 0; }
+  h2 { font-size: 0.9375rem; font-weight: 600; color: var(--muted); margin: 20px 0 9px; padding-left: 4px; }
+  p { padding-left: 4px; font-size: 1rem; }
   .top { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: center; }
   .top :global(.big-flag) { width: 150px; border-radius: 14px; }
   .flagless { grid-template-columns: 1fr; padding-top: 2px; }
   dl { margin: 0; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
   .flagless dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; padding: 0 4px; align-items: start; }
-  dt { font-size: 13px; color: var(--muted); }
-  dd { font-size: 17px; font-weight: 700; line-height: 1.2; margin: 1px 0 0; display: flex; align-items: center; gap: 7px; }
+  dt { font-size: 0.8125rem; color: var(--muted); }
+  dd { font-size: 1.0625rem; font-weight: 700; line-height: 1.2; margin: 1px 0 0; display: flex; align-items: center; gap: 7px; }
   dd i, .links i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-  small { font-size: 13px; color: var(--muted); }
+  small { font-size: 0.8125rem; color: var(--muted); }
   .rec { display: flex; flex-direction: column; gap: 13px; }
-  .rec div { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+  .rec div { display: flex; align-items: center; gap: 10px; font-size: 1rem; }
   .rec .none { width: 22px; height: 22px; margin: 0 2px; border-radius: 50%; border: 2px solid var(--track); flex: none; }
-  .rec span { font-size: 15px; }
+  .rec span { font-size: 0.9375rem; }
   .rec .n { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
   .top.el { grid-template-columns: auto 1fr; align-items: start; }
   .links b { color: var(--muted); }
   .links { display: flex; flex-wrap: wrap; gap: 8px; }
-  .links button { height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 15px 0 11px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); font-size: 15px; font-weight: 600; }
+  .links button { height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 15px 0 11px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); font-size: 0.9375rem; font-weight: 600; }
   .links :global(.s) { width: 28px; border-radius: 4px; }
 </style>

@@ -9,10 +9,12 @@
   import { makeChoiceQuestion, type ChoiceQuestion, type Item } from '../core/questions'
   import { lookalikes, tooAlike } from '../core/lookalikes'
   import { ding, thud, fanfare } from '../lib/sfx'
+  import { buzz } from '../lib/buzz'
   import { quizFlag } from '../core/quizFlags'
   import { asset } from '../lib/asset'
   import { go } from '../lib/router.svelte'
   import Flag from '../lib/Flag.svelte'
+  import Sign from '../lib/Sign.svelte'
 
   let { group }: { group: string | null } = $props()
   const MS = 60_000
@@ -66,7 +68,7 @@
     picked = i
     const ok = i === q.answerIndex
     if (ok) { score++; ding(score) } else { missed = [...missed, { item, given: q.options[i] }]; thud() }
-    navigator.vibrate?.(ok ? 10 : [25, 40, 25])
+    buzz(ok ? 10 : [25, 40, 25])
     // A miss costs the time it takes to read the answer, nothing more.
     wait = setTimeout(ask, ok ? 160 : 1000)
   }
@@ -112,7 +114,7 @@
     </div>
     <p class="score" aria-live="off"><b>{score}</b>{#if best}<span class="muted">{score > best ? 'New best' : `Best ${best}`}</span>{/if}</p>
     <div class="opts">
-      {#each q.options as o, i (o)}<button class={{ right: picked >= 0 && i === q.answerIndex, wrong: i === picked && i !== q.answerIndex, small: o.length > 15 }} onclick={() => choose(i)}>{o}</button>{/each}
+      {#each q.options as o, i (o)}<button class={{ right: picked >= 0 && i === q.answerIndex, wrong: i === picked && i !== q.answerIndex, small: o.length > 15 }} onclick={() => choose(i)}>{o}{#if picked >= 0 && (i === q.answerIndex || i === picked)}<Sign ok={i === q.answerIndex} />{/if}</button>{/each}
     </div>
   {:else if phase === 'over'}
     <div class={['card', 'intro', { record }]}>
@@ -129,20 +131,20 @@
 </section>
 
 <style>
-  .what { flex: 1; display: flex; flex-direction: column; gap: 1px; font-size: 15px; }
-  .what b { font-size: 18px; }
-  .secs { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
+  .what { flex: 1; display: flex; flex-direction: column; gap: 1px; font-size: 0.9375rem; }
+  .what b { font-size: 1.125rem; }
+  .secs { font-size: 1.625rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
   .secs.low { color: var(--bad); }
   .intro { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border-radius: 28px; }
   .sixty { font-size: 112px; line-height: .95; font-weight: 700; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
   .record .sixty { color: var(--good); animation: pop .5s cubic-bezier(.2, 1.6, .4, 1); }
   @keyframes pop { from { transform: scale(.7); } }
-  h1 { font-size: 26px; letter-spacing: -.02em; }
-  .intro p { font-size: 17px; line-height: 1.4; margin-top: 8px; max-width: 250px; }
+  h1 { font-size: 1.625rem; letter-spacing: -.02em; }
+  .intro p { font-size: 1.0625rem; line-height: 1.4; margin-top: 8px; max-width: 250px; }
   .seg { display: flex; background: var(--soft); border-radius: 26px; padding: 4px; margin-top: 26px; }
-  .seg button { height: 44px; padding: 0 22px; border-radius: 22px; font-weight: 600; font-size: 16px; color: var(--muted); }
+  .seg button { height: 44px; padding: 0 22px; border-radius: 22px; font-weight: 600; font-size: 1rem; color: var(--muted); }
   .seg [aria-pressed='true'] { background: var(--strong); color: var(--on-strong); }
-  .best { text-align: center; font-size: 17px; }
+  .best { text-align: center; font-size: 1.0625rem; }
   .big { flex: none; }
   .time { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; flex: none; }
   .time i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform .1s linear; }
@@ -150,22 +152,22 @@
   .ask { container-type: size; flex: 1; min-height: 0; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
   .ask :global(.hero) { width: min(300px, 88cqw, 116cqh); border-radius: 16px; }
   .ask :global(.mid) { width: 96px; border-radius: 10px; }
-  .name { font-size: 32px; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; }
-  .score { flex: none; height: 34px; display: flex; align-items: baseline; justify-content: center; gap: 10px; font-size: 16px; font-variant-numeric: tabular-nums; }
-  .score b { font-size: 30px; line-height: 34px; }
+  .name { font-size: 2rem; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; }
+  .score { flex: none; height: 34px; display: flex; align-items: baseline; justify-content: center; gap: 10px; font-size: 1rem; font-variant-numeric: tabular-nums; }
+  .score b { font-size: 1.875rem; line-height: 34px; }
   .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: none; }
-  .opts button { height: 76px; border-radius: var(--r-btn); background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 18px; line-height: 1.2; padding: 6px 12px; border: 2px solid transparent; }
-  .opts .small { font-size: 16px; }
+  .opts button { position: relative; height: 76px; border-radius: var(--r-btn); background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 1.125rem; line-height: 1.2; padding: 6px 12px; border: 2px solid transparent; }
+  .opts .small { font-size: 1rem; }
   .opts .right { background: var(--good-soft); border-color: var(--good); color: var(--good-text); }
   .opts .wrong { background: var(--bad-soft); border-color: var(--bad); color: var(--bad-text); }
   .miss { flex: 1; min-height: 0; overflow-y: auto; }
-  h2 { font-size: 16px; }
+  h2 { font-size: 1rem; }
   .miss > div { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
-  .miss > div > span { display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
-  .miss b { font-size: 17px; }
+  .miss > div > span { display: flex; flex-direction: column; gap: 2px; font-size: 0.9375rem; }
+  .miss b { font-size: 1.0625rem; }
   .miss :global(.m) { width: 56px; }
   .miss:has(h2) ~ .acts { margin-top: 0; }
   .acts { display: flex; gap: 10px; flex: none; }
   .acts .big { flex: 1; } .acts .primary { flex: 2; }
-  @media (max-height: 640px) { .opts button { height: 58px; } .name { font-size: 26px; } }
+  @media (max-height: 640px) { .opts button { height: 58px; } .name { font-size: 1.625rem; } }
 </style>

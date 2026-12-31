@@ -55,18 +55,18 @@
   .dial path.on { stroke: var(--good); animation: tick .25s backwards; }
   @keyframes tick { from { stroke: var(--track); } }
   h1 { font-size: 64px; line-height: 1; letter-spacing: -.04em; }
-  h2 { font-size: 17px; font-weight: 700; }
+  h2 { font-size: 1.0625rem; font-weight: 700; }
   .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin: 0 -16px; padding: 2px 16px 18px; }
   .ttl { display: flex; align-items: center; gap: 9px; }
   .won { display: flex; flex-wrap: wrap; gap: 9px 14px; margin-top: 11px; }
-  .won span { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .won span { display: flex; align-items: center; gap: 8px; font-size: 0.9375rem; font-weight: 600; }
   .won :global(.w) { width: 32px; border-radius: 5px; }
-  p { font-size: 15px; margin-top: 11px; }
+  p { font-size: 0.9375rem; margin-top: 11px; }
   .miss { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
   .miss :global(.m) { width: 60px; }
   .miss div { display: flex; flex-direction: column; gap: 2px; }
-  .miss b { font-size: 18px; }
-  .miss span { font-size: 15px; }
+  .miss b { font-size: 1.125rem; }
+  .miss span { font-size: 0.9375rem; }
   .acts { display: flex; gap: 10px; flex: none; }
   .acts .big { flex: 1; }
   .acts .big + .big { flex: 2; }

@@ -24,8 +24,8 @@
   .tabs { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border-radius: 32px; padding: 5px; box-shadow: var(--shadow-lg); }
   a { text-decoration: none; -webkit-user-select: none; user-select: none; transition: transform .12s; }
   a:active { transform: scale(.96); }
-  .tabs a { height: 54px; border-radius: 27px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .tabs a { height: 54px; border-radius: 27px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: min(0.8125rem, 13.8px); font-weight: 600; color: var(--muted); }
   .tabs a[aria-current] { background: var(--soft); color: var(--text); }
   .fill { fill: currentColor; }
-  .play { width: 104px; height: 64px; border-radius: 32px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-play); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; font-weight: 700; }
+  .play { width: 104px; height: 64px; border-radius: 32px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-play); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: min(1.125rem, 19.1px); font-weight: 700; }
 </style>

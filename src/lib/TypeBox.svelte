@@ -15,12 +15,12 @@
 
 <style>
   form { position: relative; flex: none; }
-  input { width: 100%; height: 64px; border-radius: 32px; border: 2px solid transparent; background: var(--surface); box-shadow: var(--shadow); color: var(--text); font: 600 19px var(--font); padding: 0 132px 0 24px; outline: none; }
+  input { width: 100%; height: 64px; border-radius: 32px; border: 2px solid transparent; background: var(--surface); box-shadow: var(--shadow); color: var(--text); font: 600 1.1875rem var(--font); padding: 0 132px 0 24px; outline: none; }
   input:focus { border-color: var(--accent); }
   input::placeholder { color: var(--muted); font-weight: 400; }
   .ok { border-color: var(--good) !important; background: var(--good-soft); color: var(--good-text); }
   .no { border-color: var(--bad) !important; background: var(--bad-soft); color: var(--bad-text); }
-  button { position: absolute; right: 8px; top: 8px; height: 48px; border-radius: 24px; font: 600 15px var(--font); }
+  button { position: absolute; right: 8px; top: 8px; height: 48px; border-radius: 24px; font: 600 0.9375rem var(--font); }
   .skip { padding: 0 16px; background: var(--soft); color: var(--text); }
   .go { width: 48px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
   .go .ic { stroke-width: 3; }

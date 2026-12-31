@@ -61,7 +61,7 @@
   .turn { display: none; }
   /* Sideways phones only. The width rules out an upright phone with its keyboard open; the height leaves tablets and laptops alone. */
   @media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
-    .turn { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); color: var(--text); font-size: 20px; font-weight: 700; }
+    .turn { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); color: var(--text); font-size: 1.25rem; font-weight: 700; }
     .turn svg { color: var(--accent); }
     .turn p { margin: 0; }
   }

@@ -50,16 +50,16 @@
 
 <style>
   .panel { flex: none; pointer-events: auto; position: relative; z-index: 1; display: flex; flex-direction: column; margin: 0 -16px calc(-1 * max(16px, env(safe-area-inset-bottom))); padding: 24px 20px calc(8px + env(safe-area-inset-bottom)); background: var(--bg); border-radius: 30px 30px 0 0; box-shadow: var(--shadow-lg); }
-  h1 { font-size: 29px; letter-spacing: -.03em; line-height: 1.1; }
-  ol { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: 17px; }
+  h1 { font-size: 1.8125rem; letter-spacing: -.03em; line-height: 1.1; }
+  ol { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: 1.0625rem; }
   li { display: flex; gap: 7px; }
-  h2 { font-size: 15px; font-weight: 600; margin: 20px 0 10px; }
+  h2 { font-size: 0.9375rem; font-weight: 600; margin: 20px 0 10px; }
   .regions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
   .big { flex: none; }
   .alt { display: flex; justify-content: space-between; }
-  .alt button, .alt label { height: 48px; display: flex; align-items: center; padding: 0 6px; font-size: 15px; font-weight: 600; cursor: pointer; position: relative; }
+  .alt button, .alt label { height: 48px; display: flex; align-items: center; padding: 0 6px; font-size: 0.9375rem; font-weight: 600; cursor: pointer; position: relative; }
   input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   label:focus-within { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 12px; }
-  p { font-size: 15px; text-align: center; padding-bottom: 8px; }
-  @media (max-height: 640px) { .panel { padding-top: 16px; } h1 { font-size: 25px; } ol { margin-top: 8px; gap: 3px; font-size: 16px; } h2 { margin: 12px 0 8px; } .regions { margin-bottom: 12px; } }
+  p { font-size: 0.9375rem; text-align: center; padding-bottom: 8px; }
+  @media (max-height: 640px) { .panel { padding-top: 16px; } h1 { font-size: 1.5625rem; } ol { margin-top: 8px; gap: 3px; font-size: 1rem; } h2 { margin: 12px 0 8px; } .regions { margin-bottom: 12px; } }
 </style>

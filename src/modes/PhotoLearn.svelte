@@ -20,5 +20,5 @@
   .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .bird { padding: 10px; display: flex; flex-direction: column; gap: 2px; }
   img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; }
-  small { font-size: 12px; }
+  small { font-size: 0.8125rem; }
 </style>

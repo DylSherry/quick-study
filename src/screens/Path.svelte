@@ -34,8 +34,8 @@
 
 <style>
   .scroll { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-  .n { font-size: 17px; padding-right: 4px; }
-  .n b { font-size: 22px; color: var(--text); }
+  .n { font-size: 1.0625rem; padding-right: 4px; }
+  .n b { font-size: 1.375rem; color: var(--text); }
   .card { display: flex; align-items: center; gap: 14px; padding: 13px 14px; }
   .now { box-shadow: 0 0 0 2.500px var(--accent), var(--shadow); }
   .dot { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); font-weight: 700; }
@@ -43,12 +43,12 @@
   .ok .dot { background: var(--good); color: var(--on-good); }
   .dot .ic { stroke-width: 3; }
   .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-  .t b { font-size: 17px; }
-  h2 { display: flex; align-items: center; gap: 9px; font-size: 18px; padding: 14px 4px 0; }
+  .t b { font-size: 1.0625rem; }
+  h2 { display: flex; align-items: center; gap: 9px; font-size: 1.125rem; padding: 14px 4px 0; }
   h2 i { width: 12px; height: 12px; border-radius: 50%; }
-  h2 span { margin-left: auto; font-size: 15px; font-weight: 600; }
-  .names { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h2 span { margin-left: auto; font-size: 0.9375rem; font-weight: 600; }
+  .names { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .syms :global(.f) { width: 31px; border-radius: 5px; }
   .syms { display: flex; gap: 5px; }
-  .syms i { font-style: normal; font-weight: 700; font-size: 14px; min-width: 33px; text-align: center; padding: 3px 5px; border-radius: 8px; background: color-mix(in srgb, var(--c) 24%, transparent); }
+  .syms i { font-style: normal; font-weight: 700; font-size: 0.875rem; min-width: 33px; text-align: center; padding: 3px 5px; border-radius: 8px; background: color-mix(in srgb, var(--c) 24%, transparent); }
 </style>

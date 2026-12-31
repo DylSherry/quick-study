@@ -58,26 +58,26 @@
   .bar-top { height: 52px; padding-left: 4px; }
   .rings { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 17px 8px 14px; }
   a { color: inherit; text-decoration: none; }
-  .rings a { display: flex; flex-direction: column; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; }
+  .rings a { display: flex; flex-direction: column; align-items: center; gap: 9px; font-weight: 600; font-size: 0.9375rem; }
   .conts { padding: 15px 16px 9px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
-  h2 { font-size: 17px; font-weight: 700; }
-  .conts a { display: grid; grid-template-columns: 78px 1fr 56px; gap: 10px; align-items: center; min-height: 46px; font-size: 15px; }
-  .conts.long a { grid-template-columns: 138px 1fr 56px; }
+  h2 { font-size: 1.0625rem; font-weight: 700; }
+  .conts a { display: grid; grid-template-columns: minmax(78px, 5.2rem) 1fr 3.7rem; gap: 10px; align-items: center; min-height: 46px; font-size: 0.9375rem; }
+  .conts.long a { grid-template-columns: minmax(138px, 8.7rem) 1fr 3.7rem; }
   .bars { display: flex; flex-direction: column; gap: 4px; }
   .bars > i { height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
   .conts:not(.many) .bars > i { height: 9px; border-radius: 5px; }
   .conts:not(.many) .bars i i { border-radius: 5px; }
   .bars i i { display: block; height: 100%; border-radius: 3px; }
   .conts a > b { font-weight: 600; }
-  .conts a > .muted { text-align: right; font-variant-numeric: tabular-nums; }
+  .conts a > .muted { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
   span b { color: var(--text); }
   .medals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; padding: 18px 16px 15px; }
-  .medals div { display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: 600; }
-  .medals div b { font-size: 22px; margin-top: 7px; font-variant-numeric: tabular-nums; }
-  .medals p { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; margin-top: 13px; text-align: center; }
-  .best { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 16px; text-align: center; font-size: 14px; font-weight: 600; }
+  .medals div { display: flex; flex-direction: column; align-items: center; font-size: 0.875rem; font-weight: 600; }
+  .medals div b { font-size: 1.375rem; margin-top: 7px; font-variant-numeric: tabular-nums; }
+  .medals p { grid-column: 1 / -1; font-size: 0.875rem; line-height: 1.4; margin-top: 13px; text-align: center; }
+  .best { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 16px; text-align: center; font-size: 0.875rem; font-weight: 600; }
   .best div { display: flex; flex-direction: column; }
-  .best b { font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
+  .best b { font-size: 1.625rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; max-width: var(--wide); margin: 0 auto; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
 </style>

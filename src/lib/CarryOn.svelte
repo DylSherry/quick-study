@@ -21,12 +21,12 @@
 <style>
   .next { flex: none; display: flex; align-items: center; gap: 14px; height: auto; min-height: 68px; padding: 10px 22px; text-align: left; text-decoration: none; justify-content: flex-start; }
   .next span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .next b { font-size: 19px; }
-  .next small { font-size: 15px; font-weight: 500; }
+  .next b { font-size: 1.1875rem; }
+  .next small { font-size: 0.9375rem; font-weight: 500; }
   .card { display: flex; align-items: center; flex: none; padding: 0; }
   .card a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 13px 0 13px 14px; color: var(--text); text-decoration: none; }
-  .t { min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 15px; }
-  .t b { font-size: 18px; }
+  .t { min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 0.9375rem; }
+  .t b { font-size: 1.125rem; }
   .t .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card button { width: 52px; height: 60px; display: grid; place-items: center; }
 </style>
