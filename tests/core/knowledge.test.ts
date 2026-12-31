@@ -92,10 +92,10 @@ describe('typing', () => {
     const r = buildRound({ ...base, modes, progress: { 'g/flags/c0': start(1) }, rng: seededRng(1) })
     expect(r.every((q) => q.modeId === 'flags')).toBe(true)
   })
-  test("today's ten moves one known flag on to typing", () => {
+  test("today's ten moves some known flags on to typing, never more than half", () => {
     const progress = Object.fromEntries(items.slice(0, 8).map((i) => [`g/flags/${i.id}`, known(0)]))
     const r = todayRound({ ...base, modes, progress, rng: seededRng(1), region: 'B' })
-    expect(r.filter((q) => q.modeId === 'type')).toHaveLength(1)
+    const some = r.filter((q) => q.modeId === 'type').length; expect(some).toBeGreaterThan(0); expect(some).toBeLessThanOrEqual(5)
   })
   test('choosing typing yourself always works', () => expect(buildRound({ ...base, modes: ['type'], progress: {}, rng: seededRng(1) })).toHaveLength(10))
 })

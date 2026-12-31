@@ -13,6 +13,8 @@
   import Week from '../lib/Week.svelte'
   import BackupCard from '../lib/BackupCard.svelte'
   import Nav from '../lib/Nav.svelte'
+  import CarryOn from '../lib/CarryOn.svelte'
+  import { paused } from '../lib/paused.svelte'
   import LearnCard from '../lib/LearnCard.svelte'
 
   let { map }: { map: AtlasId } = $props()
@@ -44,15 +46,17 @@
 <section class="screen over">
   <TopBar at={map === 'us' ? 'states' : map === 'elements' ? 'elements' : 'world'} />
   <div class="count">
-    <div><h1>{title}</h1>{#if all.fading.length}<Refresh n={all.fading.length} {topic} />{:else}<p class="muted">{unit} so far</p>{/if}</div>
+    <div><h1>{title}</h1>{#if all.fading.length}<Refresh n={all.fading.length} {topic} />{:else}<p class="muted">{all.have === ids.length ? 'Every one of them' : `${unit} so far`}</p>{/if}</div>
     <p class="n"><b>{all.have}</b><span class="muted">/ {ids.length}</span></p>
   </div>
   {#if map === 'elements'}<GlobeSlot /><LearnCard {map} />{:else}<GlobeSlot>{#snippet corner()}<LearnCard {map} pill />{/snippet}</GlobeSlot>{/if}
+  {#if paused.it?.topic === topic}<CarryOn />{:else}
   <a class="card go" href={roundLink(topic, 'today')}>
     <Ring value={done ? 1 : 0} color="var(--good)" track={done ? 'var(--good-track)' : 'var(--accent-track)'} text={done ? '' : '10'} tick={done} />
     <span class="t"><b>{done ? 'Done for today' : "Today's 10"}</b><span class="muted">{done ? 'Another 10 if you like' : plan}</span></span>
     <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
   </a>
+  {/if}
   {#if remind}<BackupCard onDone={() => (remind = false)} />{:else}<div class="wk"><Week /></div>{/if}
   <Nav at="home" {map} />
 </section>

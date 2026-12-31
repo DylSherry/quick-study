@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { router } from './lib/router.svelte'
+  import { router, type Route } from './lib/router.svelte'
   import { applyTheme } from './lib/settings.svelte'
   import { stage, openGlobe, openTable, isAtlas, labels, dress, useAtlas } from './lib/stage.svelte'
   import Home from './screens/Home.svelte'
@@ -28,6 +28,8 @@
   applyTheme()
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); if (router.route.name !== 'round') dress('world') })
   const r = $derived(router.route)
+  /** What is on screen: Play is a sheet over whichever tab you were on. */
+  const t = $derived<Route>(r.name === 'play' ? router.under.route : r)
   // Before the new screen appears, make sure the globe holds its map. A celebration keeps whichever is showing.
   $effect.pre(() => { if (r.name !== 'party') useAtlas('map' in r ? r.map : r.name === 'round' && isAtlas(r.topic) ? r.topic : 'geography') })
   $effect(() => { void router.run; if (r.name !== 'play' && r.name !== 'explore') scrollTo(0, 0) })
@@ -38,9 +40,9 @@
 
 {#if labels.list.length}<Labels />{/if}
 {#if r.name === 'home' && r.map === 'geography' && welcome.open && !guide.open}<Welcome />
-{:else if r.name === 'home' || r.name === 'play'}{#key r.map}<Home map={r.map} />{#if r.name === 'play'}<PlaySheet map={r.map} />{/if}{/key}
-{:else if r.name === 'explore'}{#key r.map}<Explore map={r.map} place={r.place} open={r.open} />{/key}
-{:else if r.name === 'progress'}{#key r.map}<Progress map={r.map} />{/key}
+{:else if t.name === 'home'}{#key t.map}<Home map={t.map} />{/key}
+{:else if t.name === 'explore'}{#key t.map}<Explore map={t.map} place={t.place} open={t.open} />{/key}
+{:else if t.name === 'progress'}{#key t.map}<Progress map={t.map} />{/key}
 {:else if r.name === 'round'}{#key `${r.topic}/${r.mode}/${r.group}`}<Round topic={r.topic} mode={r.mode} group={r.group} />{/key}
 {:else if r.name === 'path'}{#key r.map}<Path map={r.map} />{/key}
 {:else if r.name === 'lesson'}{#key `${r.map}/${r.n}`}<Lesson map={r.map} n={r.n} />{/key}
@@ -50,6 +52,7 @@
 {:else if r.name === 'learn'}<Learn topic={r.topic} />
 {:else if r.name === 'settings'}<Settings />
 {:else}<Credits />{/if}
+{#if r.name === 'play'}{#key r.map}<PlaySheet map={r.map} />{/key}{/if}
 {#if guide.open}<Install />{/if}
 <!-- Where the phone can't be held upright, such as an iPhone or a browser tab. -->
 <div class="turn"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><rect x="20" y="8" width="24" height="48" rx="6" fill="none" stroke="currentColor" stroke-width="4" /><path d="M29 49h6" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg><p>Turn your phone upright</p></div>

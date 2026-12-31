@@ -6,6 +6,7 @@
   import { hue } from '../globe/palette'
   import { progress, answer } from '../lib/progress.svelte'
   import { go, lessonLink, learnLink, tabLink } from '../lib/router.svelte'
+  import { pauseAt, forget, halfLesson } from '../lib/paused.svelte'
   import { ding, thud, fanfare } from '../lib/sfx'
   import Flag from '../lib/Flag.svelte'
   import GlobeSlot from '../lib/GlobeSlot.svelte'
@@ -22,10 +23,12 @@
   // Squares left empty in the mix besides the ones asked, so being empty isn't a clue.
   const taught = course.filter((l, i) => i !== n && (flat ? i < n : l.part === lesson.part)).flatMap((l) => l.ids), pick = <T,>(a: T[], k: number) => [...a].sort(() => Math.random() - 0.5).slice(0, k)
   const old = comeback(n, progress.data, Date.now(), Math.random, 3, course)
-  let steps = $state.raw<Step[]>(buildLesson(ids, old, pick(taught.filter((x) => !old.includes(x)), 2), Math.random))
-  let i = $state(0)
+  // svelte-ignore state_referenced_locally
+  const half = halfLesson(map, n)
+  let steps = $state.raw<Step[]>(half?.steps ?? buildLesson(ids, old, pick(taught.filter((x) => !old.includes(x)), 2), Math.random))
+  let i = $state(half?.at ?? 0)
   /** Already put back in this part. */
-  let filled: string[] = []
+  let filled: string[] = half?.filled ?? []
   let told = $state<{ ok: boolean; given: string } | null>(null)
   let clue = $state(false)
   let hint = $state('')
@@ -42,7 +45,7 @@
     if (stage.status !== 'ready' || !globe || over) return
     const g = globe
     untrack(() => {
-      const q = steps[i], first = i === 0 || steps[i - 1].stage !== q.stage
+      const q = steps[i], first = i === 0 || i === half?.at || steps[i - 1].stage !== q.stage
       hint = ''
       lessonBoard(ids, holes(q), q.stage === 'gap' ? q.id : null, q.stage === 'mix' ? [] : around)
       if (q.stage === 'mix') lessonView(q.hide, true)
@@ -76,15 +79,17 @@
     globe.paint(k, colour(q.id), !ok)
     globe.select(k); label(q.id, 'main')
     if (!ok && q.stage !== 'gap') globe.flyTo(k, flat ? Math.max(globe.zoom, 2.2) : Math.max(globe.zoom, Math.min(4, closeUp(place(q.id)))))
+    if (i + 1 < steps.length) pauseAt({ kind: 'lesson', topic: map, n, steps, at: i + 1, filled: turns(i) ? [] : filled, label: lesson.title, when: Date.now() }); else forget()
     wait = setTimeout(next, ok ? 750 : 2300)
   }
+  /** Does the next step start with a clean set of squares? */
+  const turns = (k: number) => steps[k].stage !== steps[k + 1].stage || String(steps[k].hide) !== String(steps[k + 1].hide)
   function next() {
     // The tap that answers also lands here, so give it a moment before a tap means "go on".
     if (told && Date.now() - toldAt < 250) return
     clearTimeout(wait)
-    if (i + 1 >= steps.length) { told = null; over = true; return }
-    const a = steps[i], b = steps[i + 1]
-    if (a.stage !== b.stage || String(a.hide) !== String(b.hide)) filled = []
+    if (i + 1 >= steps.length) { told = null; over = true; forget(); return }
+    if (turns(i)) filled = []
     clue = false; told = null; i++
   }
 

@@ -25,7 +25,7 @@
     {
       "id": "type",
       "mode": "type-answer",
-      "label": "Type the name",
+      "label": "Type it",
       "prompt": "symbol",
       "answer": "name"
     },

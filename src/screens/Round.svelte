@@ -27,6 +27,9 @@
   import Celebrate from './Celebrate.svelte'
   import { newWins, run, keepRun } from '../lib/wins.svelte'
   import { ding, thud } from '../lib/sfx'
+  import { pack, unpack } from '../core/paused'
+  import { pauseAt, forget, halfRound } from '../lib/paused.svelte'
+  import { offerGuide } from '../lib/install.svelte'
   import Meet from './Meet.svelte'
   import Results, { type Miss } from './Results.svelte'
 
@@ -92,10 +95,31 @@
   const fadingLeft = $derived(over && refresh && map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).fading.length : 0)
   const called = (i: Ask['item']) => (i.symbol ? `${i.name} (${i.symbol})` : String(i.name))
   const trickyLeft = $derived(over && tricky && map ? trickyCount(progress.data, topic, map.modes, map.places.filter((p) => p.id && (!group || p.group === group)).map((p) => p.id!), Date.now()) : 0)
+  /** The one part of the world this round is about, if it is all in one. */
+  const where = $derived(new Set(asks.map((a) => a.item.group)).size === 1 ? asks[0].item.group : null)
   const canFind = () => stage.status !== 'no-webgl' && stage.status !== 'failed'
 
   /** Fetch and decode a picture before it's needed. */
   function ahead(p: string) { const i = new Image(); i.src = asset(p); i.decode?.().catch(() => { /* Flag tries again */ }) }
+
+  const title = $derived(today ? "Today's 10" : refresh ? 'Refresh' : tricky ? 'Tricky ones' : mode === 'mix' ? 'Mix' : blank ? 'Find, no clues' : label)
+  /** Remember the place, from the first answer on, so leaving never loses it. */
+  function save(from: number) {
+    if (!results.length) return
+    const a = $state.snapshot({ results, misses, won, rose, beaten, added, back })
+    pauseAt({ kind: 'round', topic, mode, group, asks: pack(asks), at: from, done: results.length, total, label: title, tally: { ...a, bestBefore }, when: Date.now() })
+  }
+  /** Carry on with this same round if it was left halfway. */
+  function resume(): boolean {
+    const p = halfRound(topic, mode, group), all = modeIds(t!).filter((m) => (m !== 'find' || canFind()) && (m !== 'outlines' || shapes)), back_ = p && unpack(p.asks, t!.items, all)
+    if (!p || !back_) return false
+    const d = p.tally as { results: Mark[]; misses: typeof misses; won: Won[]; rose: typeof rose; beaten: Won[]; added: typeof added; back: number; bestBefore: number }
+    asks = back_; at = p.at; ({ results, misses, won, rose, beaten, added, back, bestBefore } = d)
+    pictures(); ready()
+    return true
+  }
+  // Fetch the round's pictures now so none pop in late.
+  const pictures = () => { for (const a of asks) { const p = pic(a.item); if (p) { ahead(p); if (quizFlag(a.item.id, p) !== p) ahead(quizFlag(a.item.id, p)) } } }
 
   function start() {
     if (!t) return
@@ -109,9 +133,7 @@
     at = 0; results = []; misses = []; won = []; rose = []; beaten = []; added = { flags: 0, capitals: 0, find: 0, symbols: 0, outlines: 0 }; wins = []; bestBefore = run.best; back = 0; over = false; pause = false
     if (!asks.length && (refresh || tricky)) { go(home); return }
     if (!asks.length) { problem = 'This round has no questions.'; return }
-    // Fetch the round's pictures now so none pop in late.
-    for (const a of asks) { const p = pic(a.item); if (p) { ahead(p); if (quizFlag(a.item.id, p) !== p) ahead(quizFlag(a.item.id, p)) } }
-    ready()
+    pictures(); ready()
   }
 
   /** A lesson already introduced it, so it needs no card. */
@@ -182,6 +204,8 @@
       if (!ask.retry) misses.push({ slot, title: cfg?.answer === 'capital' ? `${name}: ${item.capital}` : called(item), image: pic(item), given: said })
     }
     told = { ok, text }
+    // Leaving now, even before the next question shows, comes back to the one after this.
+    if (at + 1 < asks.length) save(at + 1); else forget()
     toldAt = Date.now()
     navigator.vibrate?.(ok ? 10 + Math.min(run.now, 12) * 2 : [25, 40, 25])
     if (finding && globe) {
@@ -197,7 +221,8 @@
     clearTimeout(wait)
     if (pause) { pause = false; ready(); return }
     if (!told && !ask?.meet) return
-    if (at + 1 >= asks.length) { over = true; if (isAtlas(topic)) { if (today) finishToday(topic); wins = newWins(topic) }; return }
+    if (ask?.meet && at + 1 < asks.length) save(at + 1)
+    if (at + 1 >= asks.length) { over = true; forget(); if (isAtlas(topic)) { if (today) finishToday(topic); wins = newWins(topic) }; return }
     at++
     if (asks[at].retry && !asks[at - 1].retry) {
       clearInterval(clock)
@@ -261,7 +286,7 @@
   })
 
   onMount(() => {
-    Promise.all([getTopic(topic), topic === 'geography' && ['outlines', 'mix', 'today', 'refresh', 'tricky'].includes(mode) ? import('../globe/shapes.json').then((x) => x.default as Record<string, string>, () => null) : null]).then(([x, s]) => { shapes = s; t = x; start() }).catch(() => (problem = "This round doesn't exist."))
+    Promise.all([getTopic(topic), topic === 'geography' && ['outlines', 'mix', 'today', 'refresh', 'tricky'].includes(mode) ? import('../globe/shapes.json').then((x) => x.default as Record<string, string>, () => null) : null]).then(([x, s]) => { shapes = s; t = x; if (!resume()) start() }).catch(() => (problem = "This round doesn't exist."))
     return () => { clearInterval(clock); clearTimeout(wait) }
   })
 </script>
@@ -269,7 +294,7 @@
 {#snippet head()}
   <div class="bar-top">
     <button class="round" aria-label={over ? 'Close' : 'Quit round'} onclick={() => go(home)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{today ? "Today's 10" : refresh ? 'Refresh' : tricky ? 'Tricky ones' : mode === 'mix' ? 'Mix' : blank ? 'Find, no clues' : label}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
+    <div class="what">{#if retrying}<b class="redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg>Retry</b>{:else}<b>{title}</b>{/if}{#if meeting}<span class="again">New to you</span>{:else if retrying}<span class="muted">You missed {pause && retries > 1 ? 'these' : 'this one'}</span>{:else}<span class="muted">{group ?? where ?? (topic === 'birds' ? 'All birds' : topic === 'us' ? 'North America' : map?.whole)}</span>{/if}</div>
     {#if run.now >= 3 && !over && !meeting && !retrying}{#key run.now}<span class="run" title="In a row">{run.now}<small>in a row</small></span>{/key}{/if}
     {#if settings.timer && !over && !pause}<span class={['time', { low: left <= 5 }]}>{left}s</span>{/if}
     {#if retrying}{#if !pause}<span class="muted of"><b>{retries - (asks.length - 1 - at)}</b> / {retries}</span>{/if}
@@ -295,7 +320,7 @@
       {#key wins[0]}<div class="party"><Celebrate win={wins[0]} onNext={() => (wins = wins.slice(1))} /></div>{/key}
     {:else if over}
       {@render head()}
-      <Results {beaten} score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {added} {unit} again={today ? 'Another 10' : refresh && fadingLeft ? 'Refresh more' : tricky ? (trickyLeft ? `${trickyLeft} to go` : "Today's 10") : 'Play again'} onAgain={() => ((refresh && !fadingLeft) || (tricky && !trickyLeft) ? go(roundLink(topic, 'today')) : start())} onDone={() => go(home)} />
+      <Results {beaten} score={results.filter((r) => r === 'good').length} total={results.length} {misses} {won} {rose} world={map ? tally(progress.data, topic, map.modes, map.ids, Date.now()).have : 0} best={run.best > bestBefore && run.best >= 5 ? run.best : 0} {back} {added} {unit} again={today ? 'Another 10' : refresh && fadingLeft ? 'Refresh more' : tricky ? (trickyLeft ? `${trickyLeft} to go` : "Today's 10") : 'Play again'} onAgain={() => ((refresh && !fadingLeft) || (tricky && !trickyLeft) ? go(roundLink(topic, 'today')) : start())} onDone={() => { go(home); offerGuide() }} />
     {:else if pause}
       {@render head()}
       <div class="card ask break"><span class="count">{retries}</span><h1>to retry</h1><p class="muted">One more try {retries === 1 ? 'at it' : 'at each'}</p></div>

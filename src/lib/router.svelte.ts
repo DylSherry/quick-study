@@ -30,14 +30,26 @@ export function parseHash(hash: string): Route {
   return { name: 'home', map }
 }
 
-export const router = $state({ route: parseHash(location.hash), run: 0 })
-addEventListener('hashchange', () => { router.route = parseHash(location.hash); router.run++ })
+type Tab = Extract<Route, { name: 'home' | 'explore' | 'progress' }> | { name: 'home' | 'progress'; map: MapId }
+const first = parseHash(location.hash)
+/** under: the tab the Play sheet opens over, and goes back to when closed. */
+export const router = $state<{ route: Route; run: number; under: { route: Tab; hash: string } }>({ route: first, run: 0, under: tabOf(first, location.hash) })
+function tabOf(r: Route, hash: string): { route: Tab; hash: string } {
+  if (r.name === 'home' || r.name === 'explore' || r.name === 'progress') return { route: r as Tab, hash: hash || '#/' }
+  const map: MapId = 'map' in r ? r.map : 'geography'
+  return { route: { name: 'home', map }, hash: tabLink(map, 'home') }
+}
+addEventListener('hashchange', () => {
+  const r = parseHash(location.hash)
+  if (r.name !== 'play' || r.map !== router.under.route.map) router.under = tabOf(r, location.hash)
+  router.route = r; router.run++
+})
 
 export function go(hash: string) { location.hash = hash }
 export const lessonLink = (map: MapId, n: number) => `#/lesson/${map === 'geography' ? 'world/' : map === 'us' ? 'states/' : ''}${n + 1}`
 export const learnLink = (map: MapId) => `#/${map === 'us' ? 'states/' : map === 'elements' ? 'elements/' : ''}learn`
 export const roundLink = (topic: string, mode: string, group?: string | null) => `#/round/${topic}/${mode}${group ? `?group=${encodeURIComponent(group)}` : ''}`
-export const tabLink = (map: MapId, tab: 'home' | 'explore' | 'progress' | 'play') => `#/${[map === 'us' ? 'states' : map === 'elements' && 'elements', tab !== 'home' && tab].filter(Boolean).join('/')}`
+export function tabLink(map: MapId, tab: 'home' | 'explore' | 'progress' | 'play') { return `#/${[map === 'us' ? 'states' : map === 'elements' && 'elements', tab !== 'home' && tab].filter(Boolean).join('/')}` }
 export const placeLink = (map: MapId, id: string | null, open = false) => (open && id ? `#/${map === 'us' ? 'state' : map === 'elements' ? 'element' : 'country'}/${id}` : `${tabLink(map, 'explore')}${id ? `?c=${id}` : ''}`)
 /** Go there without adding a step to the back button. */
 export function swap(hash: string) { location.replace(hash) }

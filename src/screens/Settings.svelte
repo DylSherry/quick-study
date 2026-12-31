@@ -26,7 +26,7 @@
   <div class="bar-top"><a class="round" href="#/" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a><h1>Settings</h1></div>
   <div class="card row"><b>Look</b><div class="seg">{#each themes as [v, l] (v)}<button aria-pressed={settings.theme === v} onclick={() => set(v)}>{l}</button>{/each}</div></div>
   <label class="card row"><span><b>Timer</b><small class="muted">15 seconds a question</small></span><input type="checkbox" bind:checked={settings.timer} onchange={saveSettings} /></label>
-  <label class="card row"><span><b>Intro cards</b><small class="muted">See new countries first</small></span><input type="checkbox" bind:checked={settings.intro} onchange={saveSettings} /></label>
+  <label class="card row"><span><b>Intro cards</b><small class="muted">See new ones before they're asked</small></span><input type="checkbox" bind:checked={settings.intro} onchange={saveSettings} /></label>
   <label class="card row"><span><b>Sounds</b><small class="muted">Notes that climb with your run</small></span><input type="checkbox" bind:checked={settings.sound} onchange={saveSettings} /></label>
   <button class="card row wide" onclick={async () => (shared = await shareApp())}><span><b>Share with friends</b><small class="muted">{shared || 'They get steps to add it to their phone'}</small></span><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7l4-3.800L16 7M7 11H5.500v9.500h13V11H17" /></svg></button>
   {#if !installed}<button class="card row wide" onclick={() => (guide.open = true)}><b>Add to home screen</b><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>{/if}

@@ -1,6 +1,7 @@
 import { isDue, isYours, itemState, placeState, trickyNow, urgency } from './knowledge'
 import type { ProgressMap } from './progressStore'
 import type { Item } from './questions'
+import { fame } from './fame'
 import shapeless from './shapeless.json'
 
 /** retry: a second try at a missed one. first: where the question was first asked. meet: a card to read, not a question. */
@@ -8,7 +9,7 @@ export type Ask = { item: Item; modeId: string; retry?: boolean; first?: number;
 type Opts = { items: Item[]; topic: string; modes: string[]; progress: ProgressMap; now: number; n: number; rng: () => number }
 
 /** Harder ways to be asked. Mixed rounds hold them back until the easier one has been right on this many days. */
-const FIRST: Record<string, [easier: string, days: number][]> = { type: [['flags', 2], ['symbols', 2]], find: [['symbols', 1]], outlines: [['find', 1]] }
+const FIRST: Record<string, [easier: string, days: number][]> = { type: [['flags', 2], ['symbols', 2]], find: [['symbols', 1], ['flags', 1]], capitals: [['flags', 1]], outlines: [['find', 1]] }
 const before = (m: string, modes: string[]) => FIRST[m]?.find(([e]) => modes.includes(e))
 const NO_SHAPE = new Set(shapeless)
 /** Some places have no outline worth showing. */
@@ -35,11 +36,11 @@ function sort({ items, topic, modes, progress, now, rng }: Opts) {
     else if (unseen) fresh.push({ item, modeId: unseen })
     else rest.push({ item, modeId: ms[0] })
   }
-  // Well-known ones first, where the topic says which those are.
+  // Well-known ones first.
   fresh.sort((a, b) => tier(a) - tier(b))
   return { mix, old, fresh, rest }
 }
-const tier = (a: Ask) => Number(a.item.tier ?? 0)
+const tier = (a: Ask) => Number(a.item.tier ?? fame(a.item.id))
 const fill = (n: number, max: number, old: Ask[], fresh: Ask[], rest: Ask[]): Ask[] => {
   const first = old.slice(0, Math.max(max, n - fresh.length))
   return [...first, ...fresh, ...rest].slice(0, n).map(({ item, modeId }) => ({ item, modeId }))
@@ -55,13 +56,11 @@ export function buildRound(o: Opts): Ask[] {
 export function todayRound(o: Opts & { region: string }): Ask[] {
   const { mix, old, fresh, rest } = sort(o)
   old.sort((a, b) => b.u - a.u)
-  // Meet a country in one mode before adding the others, and stay in one part of the world.
-  const met = (a: Ask) => o.modes.some((m) => o.progress[`${o.topic}/${m}/${a.item.id}`])
-  const rank = (a: Ask) => (met(a) ? 2 : 0) + (a.item.group === o.region ? 0 : 1)
-  fresh.sort((a, b) => tier(a) - tier(b) || rank(a) - rank(b))
-  // Each day, move one on to a harder way of being asked.
-  const step = fresh.findIndex((a) => before(a.modeId, o.modes))
-  if (step > 0) fresh.unshift(...fresh.splice(step, 1))
+  // Half new faces from one part of the world, half a harder question about ones already met: that way both keep growing.
+  const met = (a: Ask) => o.modes.some((m) => o.progress[`${o.topic}/${m}/${a.item.id}`]), away = (a: Ask) => Number(a.item.group !== o.region)
+  const faces = fresh.filter((a) => !met(a)).sort((a, b) => away(a) - away(b) || tier(a) - tier(b)), harder = fresh.filter(met)
+  fresh.length = 0
+  while (faces.length || harder.length) { if (faces.length) fresh.push(faces.shift()!); if (harder.length) fresh.push(harder.shift()!) }
   return mix(fill(o.n, MAX_OLD.today, old, fresh, rest))
 }
 

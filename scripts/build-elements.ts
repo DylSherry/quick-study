@@ -145,7 +145,7 @@ writeFileSync('public/topics/elements/manifest.json', JSON.stringify({
   id: 'elements', name: 'Elements', itemsFile: 'elements.json', groups: Object.values(FAMILY),
   modes: [
     { id: 'symbols', mode: 'choice-quiz', label: 'Symbols', prompt: 'symbol', answer: 'name' },
-    { id: 'type', mode: 'type-answer', label: 'Type the name', prompt: 'symbol', answer: 'name' },
+    { id: 'type', mode: 'type-answer', label: 'Type it', prompt: 'symbol', answer: 'name' },
     { id: 'find', mode: 'globe-find', label: 'Find on the table' },
   ],
 }, null, 2) + '\n')
