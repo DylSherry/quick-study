@@ -13,6 +13,7 @@
   import GlobeSlot from '../lib/GlobeSlot.svelte'
   import Ring from '../lib/Ring.svelte'
   import Week from '../lib/Week.svelte'
+  import LastWeek, { weekDue } from '../lib/LastWeek.svelte'
   import BackupCard from '../lib/BackupCard.svelte'
   import Nav from '../lib/Nav.svelte'
   import CarryOn from '../lib/CarryOn.svelte'
@@ -28,7 +29,7 @@
   const full = $derived(all.have === ids.length), gold = $derived(full ? levels(map)[3] : 0)
   const plan = $derived(todayPlan(map))
 
-  let remind = $state(backupDue())
+  let remind = $state(backupDue()), week = $state(weekDue())
 
   let timers: ReturnType<typeof setTimeout>[] = []
   $effect(() => {
@@ -61,7 +62,7 @@
     <svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
   </a>
   {/if}
-  {#if remind}<BackupCard onDone={() => (remind = false)} />{:else}<div class="wk"><Week /></div>{/if}
+  {#if remind}<BackupCard onDone={() => (remind = false)} />{:else if week}<LastWeek onDone={() => (week = false)} />{:else}<div class="wk"><Week /></div>{/if}
   <Nav at="home" {map} />
 </section>
 

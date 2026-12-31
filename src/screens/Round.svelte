@@ -178,7 +178,7 @@
     const firstOfSkill = !!map && map.skills.length > 1 && !!SKILL[modeId] && !progress.data[`${topic}/${modeId}/${item.id}`]?.right
     const was = placeLevel(progress.data, topic, ms, item.id, now)
     const hard = isTricky(progress.data[`${topic}/${modeId}/${item.id}`])
-    answer(`${topic}/${modeId}/${item.id}`, ok)
+    answer(`${topic}/${modeId}/${item.id}`, ok, seen ? 'known' : 'new')
     if (hard && !isTricky(progress.data[`${topic}/${modeId}/${item.id}`])) beaten.push({ id: `${modeId}/${item.id}`, name: called(item), image: pic(item) })
     // Repeats of a missed question neither build a run nor break one.
     if (!ask.retry) keepRun(ok)

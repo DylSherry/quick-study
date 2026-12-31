@@ -38,6 +38,8 @@
     {#if note}<p class="muted" role="status">{note}</p>{/if}
   </div>
   <div class="card row" role="status"><span><b>Offline</b><small class="muted">{ready ? 'Ready. Works without internet' : offline.none ? 'This browser needs internet' : offline.total ? `Saving ${offline.saved} of ${offline.total}. Keep the app open` : 'Getting ready'}</small></span>{#if ready}<svg class="ic" style="color:var(--good)" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg>{/if}</div>
+  <a class="card row" href="#/countries"><b>Countries and capitals</b><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></a>
+  <a class="card row" href="#/privacy"><b>Privacy</b><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></a>
   <a class="card row" href="#/credits"><b>Credits</b><svg class="ic muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></a>
   {#if sure}<div class="card back" role="alertdialog" aria-label="Start over">
     <span><b>Start over?</b><small class="muted">All your countries, states, elements, lessons and medals go. Only a backup can bring them back.</small></span>

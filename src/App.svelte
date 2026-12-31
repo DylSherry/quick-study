@@ -14,6 +14,7 @@
   import Lesson from './screens/Lesson.svelte'
   import Labels from './lib/Labels.svelte'
   import Settings from './screens/Settings.svelte'
+  import Info from './screens/Info.svelte'
   import Credits from './screens/Credits.svelte'
   import Celebrate from './screens/Celebrate.svelte'
   import Sprint from './screens/Sprint.svelte'
@@ -46,11 +47,12 @@
 {:else if r.name === 'round'}{#key `${r.topic}/${r.mode}/${r.group}`}<Round topic={r.topic} mode={r.mode} group={r.group} />{/key}
 {:else if r.name === 'path'}{#key r.map}<Path map={r.map} />{/key}
 {:else if r.name === 'lesson'}{#key `${r.map}/${r.n}`}<Lesson map={r.map} n={r.n} />{/key}
-{:else if r.name === 'sprint'}{#key r.group}<Sprint group={r.group} />{/key}
+{:else if r.name === 'sprint'}{#key `${r.map}/${r.group}`}<Sprint map={r.map} group={r.group} />{/key}
 {:else if r.name === 'party'}{#key r.win}<Celebrate win={r.win} preview onNext={() => go('#/')} />{/key}
 {:else if r.name === 'birds'}<Birds />
 {:else if r.name === 'learn'}<Learn topic={r.topic} />
 {:else if r.name === 'settings'}<Settings />
+{:else if r.name === 'privacy' || r.name === 'countries'}<Info page={r.name} />
 {:else}<Credits />{/if}
 {#if r.name === 'play'}{#key r.map}<PlaySheet map={r.map} />{/key}{/if}
 {#if guide.open}<Install />{/if}

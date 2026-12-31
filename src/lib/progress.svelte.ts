@@ -1,3 +1,4 @@
+import { addTo, cleanLog, type Log } from '../core/log'
 import { cleared } from '../core/reset'
 import { combine, pack, unpack } from '../core/backup'
 import { loadBests, saveBests } from './sprintBests'
@@ -34,8 +35,13 @@ function loadDays(): string[] {
 }
 export const days: { list: string[]; tenDone: Record<MapId, string>; backup: string } = $state({ list: loadDays(), tenDone: { geography: get(TODAY.geography) ?? '', us: get(TODAY.us) ?? '', elements: get(TODAY.elements) ?? '' }, backup: get(BACKUP_KEY) ?? '' })
 
+const LOG_KEY = 'study.log.v1'
+let logged = $state.raw<Log>((() => { try { return cleanLog(JSON.parse(get(LOG_KEY) ?? '{}')) } catch { return {} } })())
+/** Right answers and new ones by day, for the weekly summary. */
+export const log = { get data() { return logged } }
+
 let unsaved = false
-const flush = () => { if (!unsaved) return; unsaved = false; saveProgress(localStorage, data); put(DAYS_KEY, JSON.stringify(days.list)) }
+const flush = () => { if (!unsaved) return; unsaved = false; saveProgress(localStorage, data); put(DAYS_KEY, JSON.stringify(days.list)); put(LOG_KEY, JSON.stringify(logged)) }
 /** Save once the screen has shown the answer. Closing or leaving the app saves on the spot. */
 const store = () => { if (!unsaved) { unsaved = true; setTimeout(flush, 30) } }
 addEventListener('pagehide', flush)
@@ -46,9 +52,11 @@ let asked = false
 /** Ask the browser not to clear this away when space runs low. Firefox would interrupt with a question, so leave it. */
 function keep() { if (asked || /Firefox/.test(navigator.userAgent)) return; asked = true; navigator.storage?.persist?.().catch(() => {}) }
 
-export function answer(key: string, correct: boolean) {
+/** counts: goes in the weekly summary, as something new or not. */
+export function answer(key: string, correct: boolean, counts?: 'new' | 'known') {
   data = { ...data, [key]: recordAnswer(data[key] ?? NEW_ITEM, correct, Date.now()) }
   const today = dayKey(new Date())
+  if (counts) logged = addTo(logged, today, correct, correct && counts === 'new')
   if (!days.list.includes(today)) days.list.push(today)
   store(); keep()
 }
@@ -61,7 +69,7 @@ export const finishToday = (map: MapId) => { days.tenDone[map] = dayKey(new Date
 /** Resolves to true once saved, or false if they backed out. */
 export async function saveBackup(): Promise<boolean> {
   const now = new Date(), name = `quick-study-backup-${dayKey(now)}.json`
-  const file = new File([pack({ progress: progress.data, days: $state.snapshot(days.list), sprint: loadBests() }, now)], name, { type: 'application/json' })
+  const file = new File([pack({ progress: progress.data, days: $state.snapshot(days.list), sprint: loadBests(), log: logged }, now)], name, { type: 'application/json' })
   // An iPhone app on the home screen can't download, but it can hand the file to Files or iCloud.
   if (where.startsWith('ios') && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }) } catch (e) { if ((e as Error).name === 'AbortError') return false; download(file) }
@@ -87,8 +95,8 @@ export function startOver() {
 }
 
 export async function restoreBackup(file: File) {
-  const s = combine({ progress: progress.data, days: $state.snapshot(days.list), sprint: loadBests() }, unpack(await file.text()))
+  const s = combine({ progress: progress.data, days: $state.snapshot(days.list), sprint: loadBests(), log: logged }, unpack(await file.text()))
   progress.data = s.progress; days.list = s.days
-  saveBests(s.sprint ?? {})
+  saveBests(s.sprint ?? {}); logged = s.log ?? {}
   store(); flush()
 }

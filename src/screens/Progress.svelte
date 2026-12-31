@@ -8,6 +8,8 @@
   import { levels, run } from '../lib/wins.svelte'
   import { LEVEL_NAMES } from '../core/knowledge'
   import Ring from '../lib/Ring.svelte'
+  import { log } from '../lib/progress.svelte'
+  import { weekSum } from '../core/log'
   import Week from '../lib/Week.svelte'
   import Nav from '../lib/Nav.svelte'
 
@@ -17,6 +19,7 @@
   const modes = $derived(skills.map((k) => ({ ...k, of: askable(all, k.id).length, ...tally(progress.data, topic, [k.id], all, now) })))
   // Only ever goes up. A typed answer is also recorded as a flag, so leave typing out or it counts twice.
   const rights = $derived(Object.entries(progress.data).reduce((n, [k, p]) => (skills.some((x) => k.startsWith(`${topic}/${x.id}/`)) ? n + p.right : n), 0))
+  const week = $derived(weekSum(log.data, new Date())), last = $derived(weekSum(log.data, new Date(), 1))
   const medals = $derived(levels(map))
   const world = $derived(tally(progress.data, topic, M, all, now))
   const conts = $derived(Object.keys(hues).map((g) => {
@@ -51,6 +54,9 @@
   </div>
   <div class="card best"><div><b>{rights}</b><span class="muted">Right answers</span></div><div><b>{run.best}</b><span class="muted">Best run</span></div></div>
   <Week />
+  {#if week.right || last.right}<div class="card best three"><p>This week{#if last.right}<span class="muted">, and last</span>{/if}</p>
+    {#each [['Days', week.days, last.days], ['Right', week.right, last.right], ['New', week.fresh, last.fresh]] as const as [l, a, b] (l)}<div><b>{a}</b><span class="muted">{l}</span>{#if last.right}<span class="was">{b}</span>{/if}</div>{/each}
+  </div>{/if}
   <div class="dock"><Nav at="progress" {map} /></div>
 </section>
 
@@ -79,5 +85,8 @@
   .best { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 16px; text-align: center; font-size: 0.875rem; font-weight: 600; }
   .best div { display: flex; flex-direction: column; }
   .best b { font-size: 1.625rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .three { grid-template-columns: repeat(3, 1fr); }
+  .three p { grid-column: 1 / -1; text-align: left; font-size: 1.0625rem; font-weight: 700; margin-bottom: 8px; }
+  .was { color: var(--muted); font-variant-numeric: tabular-nums; border-top: 1px solid var(--track); margin: 6px auto 0; padding-top: 4px; min-width: 44px; }
   .dock { position: fixed; left: 0; right: 0; bottom: 0; max-width: var(--wide); margin: 0 auto; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
 </style>

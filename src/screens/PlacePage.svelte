@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { notes } from '../core/notes'
+  import factText from '../data/country-facts.txt?raw'
+  import capitalText from '../data/capital-notes.txt?raw'
   import facts from '../globe/facts.json'
   import { ATLASES, elements, type AtlasId } from '../lib/stage.svelte'
   import { progress } from '../lib/progress.svelte'
@@ -15,6 +18,7 @@
 
   let { map, id, onClose }: { map: AtlasId; id: string; onClose: () => void } = $props()
   type Fact = { pop: number; near: string[]; capital?: string }
+  const FACT = map === 'geography' ? notes(factText) : {}, CAPITAL = map === 'geography' ? notes(capitalText) : {}
   const F = facts as Record<string, Fact>
   // svelte-ignore state_referenced_locally
   const { places, indexOf, ids, topic, skills } = ATLASES[map]
@@ -58,6 +62,7 @@
       <div><dt>People</dt><dd>{people(f.pop)}</dd><small>#{rank} of {ids.length}</small></div>
     </dl>
   </div>
+  {#if FACT[id]}<div class="card fact"><p>{FACT[id]}</p>{#if CAPITAL[id]}<p class="muted"><b>{p.capital}</b> {CAPITAL[id]}</p>{/if}</div>{/if}
   {/if}
   <h2>Your record</h2>
   <div class="card rec">
@@ -87,6 +92,10 @@
   dd { font-size: 1.0625rem; font-weight: 700; line-height: 1.2; margin: 1px 0 0; display: flex; align-items: center; gap: 7px; }
   dd i, .links i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   small { font-size: 0.8125rem; color: var(--muted); }
+  .fact { margin-top: 16px; }
+  .fact p { padding: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }
+  .fact .muted { font-size: 0.9375rem; font-weight: 400; margin-top: 8px; }
+  .fact .muted b { display: block; font-size: 0.8125rem; }
   .rec { display: flex; flex-direction: column; gap: 13px; }
   .rec div { display: flex; align-items: center; gap: 10px; font-size: 1rem; }
   .rec .none { width: 22px; height: 22px; margin: 0 2px; border-radius: 50%; border: 2px solid var(--track); flex: none; }

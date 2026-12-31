@@ -24,7 +24,7 @@ cd|DR Congo|Kinshasa|Africa|Democratic Republic of the Congo;DRC;Congo-Kinshasa
 ci|Côte d'Ivoire|Yamoussoukro|Africa|Ivory Coast;Cote d'Ivoire
 dj|Djibouti|Djibouti|Africa|
 eg|Egypt|Cairo|Africa|
-gq|Equatorial Guinea|Malabo|Africa|
+gq|Equatorial Guinea|Ciudad de la Paz|Africa|
 er|Eritrea|Asmara|Africa|
 sz|Eswatini|Mbabane|Africa|Swaziland
 et|Ethiopia|Addis Ababa|Africa|

@@ -7,7 +7,7 @@
   import LearnCard from '../lib/LearnCard.svelte'
   import { hue } from '../globe/palette'
   import { todayPlan } from '../lib/plan'
-  import { go, roundLink, router } from '../lib/router.svelte'
+  import { go, roundLink, sprintLink, router } from '../lib/router.svelte'
 
   let { map }: { map: AtlasId } = $props()
   // svelte-ignore state_referenced_locally
@@ -26,7 +26,7 @@
     { id: 'outlines', name: 'Shapes', d: 'M8 4l6 1 5 4-1.500 5 1 4-6 2-3-3.500L4.500 15 6 10z' },
     { id: 'sprint', name: 'Sprint', d: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 13V9M9.500 2.500h5M18.500 6.500l1.300-1.300' },
     { id: 'mix', name: 'Mix', d: 'M4 7h3.500c5 0 4 10 9 10H20M4 17h3.500c2 0 3-1.500 3.700-3.300M13 10.300C13.700 8.500 14.700 7 16.500 7H20M17.500 4.500 20 7l-2.500 2.500M17.500 14.500 20 17l-2.500 2.500' },
-  ].filter((m) => m.id === 'mix' || (m.id === 'sprint' ? map === 'geography' : m.id === 'hard' ? map === 'elements' : M.includes(m.id)))
+  ].filter((m) => m.id === 'mix' || m.id === 'sprint' || (m.id === 'hard' ? map === 'elements' : M.includes(m.id)))
   /** Knowing it when you see it, then the harder ways. */
   const EASY = ['symbols', 'flags', 'capitals', 'find', 'outlines'], easy = modes.filter((m) => EASY.includes(m.id)), harder = modes.filter((m) => !EASY.includes(m.id))
   const tricky = $derived(trickyCount(progress.data, topic, M, all, Date.now())), here = $derived(group ? trickyCount(progress.data, topic, M, ids, Date.now()) : tricky)
@@ -52,7 +52,11 @@
     {#each Object.keys(HUES) as g (g)}
       <a class="card" href={roundLink(topic, 'find', g)}><i class="dot" style="background:{hue(g)}"></i><span class="muted">{count(M, inGroup(g))} / {inGroup(g).length}</span><b>{g}</b></a>
     {/each}
-    {#if tricky}{@render hard(tricky, null, true)}{/if}
+  </div>
+  <h2 class="muted">Challenge</h2>
+  <div class="modes">
+    <a class={['card', { wide: !tricky }]} href={sprintLink(map)}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={modes.find((m) => m.id === 'sprint')!.d} /></svg><span class="muted">60 s</span><b>Sprint</b></a>
+    {#if tricky}{@render hard(tricky, null, false)}{/if}
   </div>
   {:else}
   <div class="chips">
@@ -60,7 +64,7 @@
     {#each Object.keys(HUES) as g (g)}<button class="chip" aria-pressed={group === g} onclick={() => pick(g)}><i style="background:{hue(g)}"></i>{g}</button>{/each}
   </div>
   {#snippet tile(m: (typeof modes)[number], wide: boolean)}
-    <a class={['card', { wide }]} href={m.id === 'sprint' ? `#/sprint${group ? `?group=${group}` : ''}` : roundLink(topic, m.id, group)}>
+    <a class={['card', { wide }]} href={m.id === 'sprint' ? sprintLink(map, group) : roundLink(topic, m.id, group)}>
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={m.d} /></svg>
       <span class="muted">{m.id === 'sprint' ? '60 s' : m.id === 'mix' ? 'A bit of all' : m.id === 'hard' ? 'Hard' : have(m.id)}</span><b>{m.name}</b>
     </a>
